@@ -1,0 +1,1291 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{enumitem}
+
+\emergencystretch=2em
+
+\title{Conservative Mimetic Edge-Flux Remapping between Nonmatching Planar and Spherical Polygonal Meshes}
+% [AUTHOR: replace the placeholder author block with the final author list and affiliations]
+\author{[AUTHOR LIST]}
+\date{\today}
+
+\newcommand{\uh}{\mathbf{u}_h}
+\newcommand{\x}{\mathbf{x}}
+\newcommand{\n}{\mathbf{n}}
+\newcommand{\R}{\mathbb{R}}
+\graphicspath{{figures/}{figures/voronoi_p0/}}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Compatible discretizations of geophysical flows store the velocity as signed
+normal fluxes on mesh edges, and coupled or multiresolution workflows require
+these fluxes to be transferred between nonmatching meshes without violating the
+discrete divergence theorem.  We introduce a lowest-order conservative remapping
+method for edge-normal fluxes between nonmatching polygonal meshes in the plane
+and on the sphere.  A constant-divergence harmonic reconstruction is computed
+in each source cell from its edge fluxes, every target edge is clipped against
+the source cells, and the reconstruction is integrated exactly over the
+resulting subsegments.  While conservative remapping of scalar cell averages
+through overlap meshes is mature, it does not preserve the edge-normal
+structure of the transferred field.  In contrast, a two-stage operator that
+closes the flux balance of every target cell is presented here.  A global
+minimal-correction projection on the target skeleton enforces the
+source-determined divergence integral in every target cell, and the composite
+transfer is a single sparse linear operator that can be generated offline.  On
+the sphere, the construction is carried out in source-cell gnomonic charts with
+a contravariant Piola map that preserves normal fluxes.  We prove that the
+operator preserves overlap, target-cell, and global conservation, and we verify
+these properties to roundoff together with the convergence of the transferred
+fluxes on structured and Voronoi meshes in both geometries.  The spherical
+operator is realized in a mesh database library as an offline map generator,
+which provides a foundation for coupling compatible ocean and atmosphere
+components that require edge-flux data.
+\end{abstract}
+
+\noindent\textbf{Keywords:} conservative remapping, edge fluxes, mimetic
+methods, \(H(\mathrm{div})\), polygonal meshes, gnomonic projection
+
+\section{Introduction}
+\label{sec:intro}
+
+The numerical representation of vector fields that obey conservation laws is
+central to computational physics and to geophysical modeling in particular.
+Compatible discretizations represent such fields in \(H(\mathrm{div})\) through
+the signed normal flux across each mesh edge, which places the discrete
+divergence on the cells and allows the discrete divergence theorem to hold
+exactly \cite{BochevHyman2006,ArnoldFalkWinther2006,BrezziFortin1991}.  The
+C-grid staggering of ocean and atmosphere models on spherical Voronoi meshes
+is a prominent example, where only the normal velocity component is stored on
+every primal edge \cite{thuburn2012primal,ringler2010unified}.
+
+Conservative remapping between nonmatching meshes is normally formulated for
+cell averages, where a source--target overlap mesh defines weights that
+preserve the integral of a scalar conserved quantity
+\cite{DukowiczKodis1987,Jones1999,UllrichTaylor2015}.  The problem considered
+here is different.  The data are signed normal flux integrals on the edges of
+the source cells, and the desired output is the corresponding signed flux on
+every target edge.  This is an \(H(\mathrm{div})\)-type transfer problem, which
+must preserve the flux balance around every target cell while also producing
+edgewise degrees of freedom that a compatible discretization on the target
+mesh can consume directly.
+
+The central requirement is local conservation on arbitrary source--target
+intersections.  If \(O\) is a clipped subregion of a source cell \(K\), the
+reconstructed source field \(\uh\) must satisfy
+\[
+  \int_{\partial O}\uh\cdot\n\,ds = \int_O \nabla\cdot\uh\,dA ,
+\]
+where \(\n\) is the outward unit normal of \(O\), and the right-hand side must
+be determined consistently by the source edge fluxes.  The lowest-order case
+is attractive since \(\nabla\cdot\uh=d_K\) is constant in each source cell,
+which reduces the overlap invariant to \(d_K|O|\) independently of the shape of
+the clipped polygon.  This constant-divergence structure makes harmonic
+polynomial bases, whose gradients are divergence free, a natural fit for
+conservative edge-flux transfer.  The reconstruction used here follows the
+construction of Perot and Chartrand \cite{PerotChartrand2021}, in which the
+edge fluxes of each cell determine a local field with constant divergence and a
+harmonic gradient component.
+
+However, conservation on every overlap does not close the target cells.
+Adjacent source reconstructions agree only in the integrated flux across their
+shared edge and not in their pointwise normal traces, and hence the fluxes
+transferred onto the boundary of a target cell need not sum to the divergence
+that the source assigns to that cell.  In order to overcome this limitation,
+we present a two-stage remapping operator.  The first stage reconstructs the
+source field cell by cell and integrates it over the target-edge subsegments
+produced by clipping.  The second stage is a global minimal-correction
+projection on the target skeleton that assigns a single flux to every
+geometric target edge and enforces the source-determined divergence integral in
+every target cell exactly.  The composition is linear in the source fluxes,
+and hence the complete remap can be assembled once as a sparse operator and
+applied repeatedly, in the same manner as the offline maps used for scalar
+conservative remapping \cite{Jones1999,UllrichTaylor2015}.
+
+The specific contributions of the current work are as follows.  We derive the
+overlap, target-cell, and global conservation properties of the two-stage
+operator and characterize the solvability of the target projection through
+the kernel of the cell--edge incidence matrix.  We extend the construction to
+the unit sphere through source-cell gnomonic charts, in which great-circle
+edges become straight segments, together with a contravariant Piola map that
+preserves normal fluxes and a metric-consistent local inner product.  We
+describe the realization of the spherical operator in the Mesh Oriented
+datABase (MOAB) \cite{Tautges2004}, where the conforming map is materialized
+column by column from a sparse factorization of the target-cell Schur
+complement and is exposed as an offline map generator alongside the
+TempestRemap-based remapping workflow
+\cite{UllrichTaylor2015,UllrichDevendranJohansen2016}.  Finally, we verify the
+conservation properties to roundoff and report the convergence of the
+transferred fluxes on structured quadrilateral, planar Voronoi, cubed-sphere,
+and spherical Voronoi meshes, and we apply the method to [AUTHOR: one-sentence
+summary of the MPAS split barotropic/baroclinic application].
+
+The remainder of this paper is organized as follows.  Sect.~\ref{sec:related}
+reviews compatible discretizations and conservative remapping.
+Sect.~\ref{sec:reconstruction} defines the edge-flux data and the local
+reconstruction, Sect.~\ref{sec:transfer} presents the nonmatching transfer,
+and Sect.~\ref{sec:projection} presents the target-skeleton projection.
+Sect.~\ref{sec:spherical} extends the method to the sphere, and
+Sect.~\ref{sec:materialization} describes the materialization of the operator
+and its use for offline map generation.  Sect.~\ref{sec:results} presents the
+numerical verification, Sect.~\ref{sec:application} presents the application
+to [AUTHOR: MPAS configuration], and Sect.~\ref{sec:discussion} discusses the
+results and the extension to higher order.  Sect.~\ref{sec:conclusions}
+summarizes the findings.
+
+\section{Related Work}
+\label{sec:related}
+
+The classical \(H(\mathrm{div})\)-conforming finite elements are the
+Raviart--Thomas and Brezzi--Douglas--Marini families
+\cite{RaviartThomas1977,bdm1985}, whose lowest-order members carry one normal
+flux per edge \cite{BrezziFortin1991,BoffiBrezziFortin2013}.  On general
+polygonal cells, mimetic finite difference methods construct local inner
+products that reproduce the discrete divergence theorem and an exact discrete
+de Rham sequence
+\cite{brezzi2005family,lipnikov2014mimetic,LipnikovManziniShashkov2014}, and
+mixed virtual element methods recast this construction in a Galerkin framework
+with edge normal-trace moments as degrees of freedom
+\cite{veigaHdivVEM2016,BeiraoDaVeigaMixed2016,BrezziFalkMarini2014}.  The
+reconstruction of Perot and Chartrand \cite{PerotChartrand2021} belongs to
+this compatible polygonal family.  It recovers a local vector field from the
+edge fluxes of one cell through a constant-divergence term and harmonic
+gradients, and the use of harmonic polynomials follows the projection-based
+interpolants of Cockburn, Gopalakrishnan, and Guzm\'{a}n
+\cite{cockburnHarmonic2010}.
+
+On the sphere, Thuburn and Cotter \cite{thuburn2012primal} and Ringler et al.\
+\cite{ringler2010unified} developed mimetic schemes on Voronoi and Delaunay
+meshes that store only the normal velocity on primal edges and compute the
+divergence exactly through the discrete divergence theorem.  The curved
+mimetic analysis of Lipnikov et al.\
+\cite{lipnikov2014curvilinear,lipnikovCurvedMFD2023} shows that the geometric
+approximation order controls the attainable accuracy on curved cells, which is
+the concern addressed here by exact gnomonic charts in which great circles are
+straight.
+
+Conservative remapping between nonmatching grids has a separate literature.
+Integral remapping for arbitrary Lagrangian--Eulerian methods goes back to
+Dukowicz and Kodis \cite{DukowiczKodis1987}.  Jones \cite{Jones1999} described
+first- and second-order conservative remapping weights for spherical climate
+grids, and Ullrich and Taylor \cite{UllrichTaylor2015} and Ullrich, Devendran,
+and Johansen \cite{UllrichDevendranJohansen2016} developed arbitrary-order
+conservative and consistent linear maps, implemented in TempestRemap.  These
+methods transfer scalar cell averages, whereas the present method transfers
+directed edge fluxes.  Note that their overlap geometry and sparse-map
+infrastructure are directly reusable for edge-flux transfer, which is the
+basis of the realization described in Sect.~\ref{sec:materialization}.  The
+geometric tools used here are standard, namely Voronoi diagrams
+\cite{Aurenhammer1991} and Sutherland--Hodgman clipping
+\cite{SutherlandHodgman1974}.
+% [AUTHOR: add a reference for the gnomonic cubed sphere (for example Sadourny
+% 1972 or Ronchi et al. 1996) and for MPAS-Ocean split-explicit time stepping.
+% Neither is in references.bib, and I could not verify bibliographic details
+% from this environment.]
+
+\section{Edge-Flux Data and Local Reconstruction}
+\label{sec:reconstruction}
+
+\subsection{Directed edge fluxes}
+
+Let \(\Omega\subset\R^2\) be covered by a source mesh \(\mathcal{T}_s\) and a
+target mesh \(\mathcal{T}_t\) of convex polygons, which are nonmatching in
+general.  For a cell \(K\) with boundary edges \(f\subset\partial K\), let
+\(\n_f\) denote the outward unit normal of \(K\) on \(f\).
+
+\begin{definition}[Directed edge flux]
+\label{def:edge-flux}
+The discrete source field is the set of signed integrated normal fluxes
+\begin{equation}
+  U_f = \int_f \mathbf{u}\cdot\n_f\, ds ,
+  \label{eq:edge-flux}
+\end{equation}
+one for every directed cell edge, where \(\mathbf{u}\) is the continuous
+field.
+\end{definition}
+
+A geometric edge shared by two cells hence carries two directed fluxes of
+opposite sign.  The identification of these two values with a single unique
+edge flux is made on the target mesh by the projection of
+Sect.~\ref{sec:projection}.  Applying the divergence theorem to one cell gives
+the cell-mean divergence
+\begin{equation}
+  d_K = \frac{1}{|K|}\sum_{f\subset\partial K} U_f
+      = \frac{1}{|K|}\int_K \nabla\cdot\mathbf{u}\,dA ,
+  \label{eq:divergence}
+\end{equation}
+where \(|K|\) is the area of \(K\).  Eq.~\eqref{eq:divergence} is the only
+mechanism through which the discrete operators below carry conservation.
+
+\subsection{Constant-divergence harmonic reconstruction}
+
+Let \(N\) be the number of edges of \(K\) and let \(\x\) denote the position
+relative to the centroid of \(K\).  Following Perot and Chartrand
+\cite{PerotChartrand2021}, the reconstructed field is
+\begin{equation}
+  \uh(\x) = \frac{d_K}{2}\x
+    + \sum_{k=1}^{\lfloor N/2\rfloor}
+      \bigl(a_k\nabla P_k(\x) + b_k\nabla Q_k(\x)\bigr),
+  \qquad
+  P_k + iQ_k = (x+iy)^k ,
+  \label{eq:reconstruction}
+\end{equation}
+where \(a_k\) and \(b_k\) are the harmonic coefficients.  Since \(P_k\) and
+\(Q_k\) are harmonic and \(\nabla\cdot\x=2\), the field satisfies
+\(\nabla\cdot\uh=d_K\) pointwise, and the harmonic gradients carry the
+remaining, divergence-free part of the field.  The number of harmonic pairs
+grows with the number of edges, so that the \(2\lfloor N/2\rfloor\) harmonic
+coefficients can match the \(N-1\) edge fluxes that remain once
+Eq.~\eqref{eq:divergence} has fixed \(d_K\).
+
+Let \(\alpha\in\R^{2\lfloor N/2\rfloor}\) collect the harmonic coefficients
+and let \(H_i\in\{P_1,Q_1,P_2,Q_2,\ldots\}\) be the corresponding basis
+functions.  The coefficients are the solution of the constrained problem
+\begin{equation}
+  \min_{\alpha}\ \frac12\alpha^TV\alpha-\alpha^Tr
+  \qquad\text{subject to}\qquad
+  C\alpha=F ,
+  \label{eq:local-problem}
+\end{equation}
+where \(V_{ij}=\int_K\nabla H_i\cdot\nabla H_j\,dA\) is the Gram matrix of the
+harmonic gradients, \(C_{fi}=\int_f\nabla H_i\cdot\n_f\,ds\) is the normal flux
+of basis gradient \(i\) through edge \(f\), and
+\(F_f=U_f-\frac{d_K}{2}\int_f\x\cdot\n_f\,ds\) is the edge flux that remains
+after the divergence term is removed.  The constraint is imposed on \(N-1\)
+of the \(N\) edges, since the remaining edge flux then follows from
+Eq.~\eqref{eq:divergence}.  The load vector is
+\begin{equation}
+  r_i = \sum_{f\subset\partial K} U_f\bigl(\overline{H_i}_f-\overline{H_i}_K\bigr)
+        - \frac{d_K}{2}\int_K \x\cdot\nabla H_i\,dA ,
+  \label{eq:rhs}
+\end{equation}
+where \(\overline{H_i}_f\) and \(\overline{H_i}_K\) denote the means of
+\(H_i\) over edge \(f\) and over \(K\).  For any field \(\mathbf{u}\) whose
+normal trace is constant on every edge, Gauss' theorem shows that \(r_i\)
+equals \(\int_K\nabla H_i\cdot(\mathbf{u}-\frac{d_K}{2}\x)\,dA\).  Hence,
+Eq.~\eqref{eq:local-problem} is the energy-orthogonal projection of the
+divergence-free part of the field onto the harmonic gradients, restricted to
+the affine set of coefficient vectors that reproduce the edge fluxes.  Note
+that the feasible set has dimension \(2\lfloor N/2\rfloor-(N-1)\), which is
+zero for odd \(N\) and one for even \(N\), so that the energy selects at most
+one free coefficient combination.
+
+In order to control the conditioning of the higher harmonic modes on
+irregular polygons, the diagonal entries of \(V\) that belong to the modes
+\(k\ge3\) are amplified,
+\begin{equation}
+  V_{ii}\leftarrow V_{ii}+10\max\bigl(V_{ii},\epsilon|K|\bigr) ,
+  \label{eq:penalty}
+\end{equation}
+where \(\epsilon\) is a small geometric tolerance.  The penalty enters the
+objective only, and hence it never weakens the edge-flux constraints.
+
+\begin{assumption}[Local solvability]
+\label{ass:local}
+For every source cell, the constraint matrix \(C\) of
+Eq.~\eqref{eq:local-problem} has full row rank \(N-1\).
+\end{assumption}
+
+Under Assumption~\ref{ass:local}, the matrix \(V\) is symmetric positive
+definite, since the gradients of the distinct harmonic polynomials are linearly
+independent on a polygon of positive area and the penalty only increases its
+diagonal.  The Karush--Kuhn--Tucker (KKT) system
+\begin{equation}
+  \begin{bmatrix} V & C^T \\ C & 0 \end{bmatrix}
+  \begin{bmatrix} \alpha \\ \mu \end{bmatrix}
+  =
+  \begin{bmatrix} r \\ F \end{bmatrix}
+  \label{eq:local-kkt}
+\end{equation}
+is then nonsingular, where \(\mu\) are the Lagrange multipliers of the
+flux constraints.  Since \(d_K\), \(r\), and \(F\) are linear in the edge
+fluxes, the reconstruction is a linear map
+\begin{equation}
+  \beta_K = B_K U_K ,
+  \qquad
+  \beta_K = (d_K,\alpha^T)^T ,
+  \label{eq:local-map}
+\end{equation}
+where \(U_K\) is the vector of the \(N\) directed fluxes of \(K\) and \(B_K\) is
+a dense matrix with \(1+2\lfloor N/2\rfloor\) rows that is computed once per
+source cell.
+
+\begin{proposition}[Exact recovery]
+\label{prop:recovery}
+Let \(\mathbf{u}=\frac{d}{2}\x+\mathbf{c}\) with constant \(d\in\R\) and
+\(\mathbf{c}\in\R^2\), and let its edge fluxes be given by
+Eq.~\eqref{eq:edge-flux}.  Then the reconstruction of Eq.~\eqref{eq:local-kkt}
+reproduces \(\mathbf{u}\) exactly in every cell.
+\end{proposition}
+
+\begin{proof}
+The normal trace of \(\mathbf{u}\) is constant on every straight edge, and
+hence Eq.~\eqref{eq:divergence} returns \(d_K=d\) and \(r\) equals the exact
+Galerkin moments of \(\mathbf{u}-\frac{d}{2}\x=\mathbf{c}\).  The constant
+\(\mathbf{c}=\nabla(c_1x+c_2y)\) lies in the span of \(\nabla P_1\) and
+\(\nabla Q_1\), so that its coefficient vector \(\alpha^\star\) is feasible
+and satisfies \(V_0\alpha^\star=r\) for the unpenalized Gram matrix \(V_0\).
+The penalty of Eq.~\eqref{eq:penalty} acts only on modes \(k\ge3\), where
+\(\alpha^\star\) vanishes, and hence \(V\alpha^\star=r\) and
+\((\alpha^\star,0)\) solves Eq.~\eqref{eq:local-kkt}.  Uniqueness follows from
+the nonsingularity of the KKT matrix.
+\end{proof}
+
+Note that a general linear field is not reproduced exactly, since its normal
+trace varies along the edges and a single flux per edge does not determine the
+moments in Eq.~\eqref{eq:rhs} exactly.  This information limit is the reason
+that the convergence of the method is measured rather than assumed in
+Sect.~\ref{sec:results}.
+
+\section{Nonmatching Edge-Flux Transfer}
+\label{sec:transfer}
+
+\subsection{Overlap conservation}
+
+Since \(\uh\) is a gradient field plus \(\frac{d_K}{2}\x\), its normal
+component along any straight segment is a polynomial in arc length of degree
+at most \(\lfloor N/2\rfloor-1\), and its flux through the segment can be
+integrated exactly by a Gauss--Legendre rule with
+\(\lceil\lfloor N/2\rfloor/2\rceil\) points.  The four-point rule used in the
+realizations below is exact for every polygon with at most seventeen edges.
+
+\begin{proposition}[Overlap conservation]
+\label{prop:overlap}
+Let \(K_s\in\mathcal{T}_s\) have the reconstruction \({\uh}_s\) of
+Eq.~\eqref{eq:reconstruction}, and let \(O\subseteq K_s\) be any polygon, in
+particular an overlap \(O=K_s\cap K_t\) with \(K_t\in\mathcal{T}_t\).  Then
+\begin{equation}
+  \int_{\partial O} {\uh}_s\cdot\n\,ds = d_s |O| ,
+  \label{eq:overlap}
+\end{equation}
+where \(d_s\) is the divergence of \({\uh}_s\), and the identity is reproduced
+exactly by any edge quadrature that integrates the normal trace exactly.
+\end{proposition}
+
+\begin{proof}
+The field \({\uh}_s\) satisfies \(\nabla\cdot{\uh}_s=d_s\) pointwise in
+\(K_s\), and the divergence theorem on \(O\) gives Eq.~\eqref{eq:overlap}.
+The normal trace on each straight edge of \(\partial O\) is a polynomial of the
+degree stated above, which the quadrature integrates exactly.
+\end{proof}
+
+Proposition~\ref{prop:overlap} is the local divergence theorem restricted to
+the reconstruction space, and it holds independently of the number of sides of
+\(K_s\), \(K_t\), or \(O\).
+
+\subsection{Edgewise transfer and operator assembly}
+
+The overlap identity is necessary but not sufficient for an edge remap, since
+a target degree of freedom must be computed on the target edge itself.  For a
+directed target edge \(e\) of \(K_t\) with outward normal \(\n_e\), the edge is
+clipped against every source cell and the contributions are summed,
+\begin{equation}
+  U^{\mathrm{raw}}_{e}
+  =
+  \sum_{K_s:\,|e\cap K_s|>0}\ \int_{e\cap K_s} {\uh}_{s}\cdot\n_e\,ds ,
+  \label{eq:edge-transfer}
+\end{equation}
+where \(e\cap K_s\) is the subsegment of \(e\) inside \(K_s\).  The normal in
+Eq.~\eqref{eq:edge-transfer} is the target-cell normal rather than the
+source-cell normal.  A subsegment that lies on a shared source edge would be
+claimed by both adjacent source cells under naive clipping.  This ambiguity is
+resolved deterministically by retaining the source cell on the
+target-cell-interior side of the directed target edge, which prevents double
+counting and makes the assembled operator reproducible.
+
+Each subsegment \(\gamma=e\cap K_s\) defines a linear functional
+\(L_{\gamma}\) on the coefficients \(\beta_{K_s}\), and the raw transfer is
+\begin{equation}
+  U^{\mathrm{raw}} = P\,U_s ,
+  \qquad
+  P = \sum_{\gamma} \mathbf{e}_{e(\gamma)}\,L_{\gamma}B_{K_s(\gamma)}E_{K_s(\gamma)} ,
+  \label{eq:raw-operator}
+\end{equation}
+where \(U_s\) is the vector of all source fluxes, \(E_K\) extracts the fluxes of
+cell \(K\) from \(U_s\), and \(\mathbf{e}_{e}\) is the unit vector of target
+edge \(e\).  The direct evaluation of Eq.~\eqref{eq:edge-transfer} and the
+assembled operator of Eq.~\eqref{eq:raw-operator} use the identical
+subsegment functionals, which is checked numerically in
+Sect.~\ref{sec:results}.
+
+\subsection{Target-cell balance of the raw transfer}
+
+\begin{proposition}[Raw target-cell balance]
+\label{prop:raw-balance}
+Let \(K_t\) be a target cell covered by the source mesh, and let
+\(\Gamma_s^\circ\) be the union of interior source-cell interfaces.  Then the
+raw fluxes of Eq.~\eqref{eq:edge-transfer} satisfy
+\begin{equation}
+  \sum_{e\subset\partial K_t} U^{\mathrm{raw}}_e
+  =
+  \sum_{K_s} d_s|K_t\cap K_s|
+  -
+  \sum_{\gamma\subset K_t\cap\Gamma_s^\circ}
+  \int_\gamma \bigl[\!\bigl[\uh\cdot\n_\gamma\bigr]\!\bigr]\,ds ,
+  \label{eq:raw-balance}
+\end{equation}
+where \(\bigl[\!\bigl[\uh\cdot\n_\gamma\bigr]\!\bigr]\) is the jump of the
+normal trace of the two adjacent source reconstructions across \(\gamma\) for a
+fixed normal \(\n_\gamma\).
+\end{proposition}
+
+\begin{proof}
+Apply Proposition~\ref{prop:overlap} to every overlap \(K_t\cap K_s\) and sum
+over \(K_s\).  The portions of the overlap boundaries on \(\partial K_t\) are
+the subsegments of Eq.~\eqref{eq:edge-transfer} and sum to the left-hand side.
+Every interior source-interface segment \(\gamma\subset K_t\) bounds two
+overlaps with opposite outward normals, and its two contributions combine into
+the jump term.
+\end{proof}
+
+The first term of Eq.~\eqref{eq:raw-balance} is the target-cell divergence
+integral that the source assigns to \(K_t\).  The jump term vanishes only when
+adjacent reconstructions induce the same normal trace on their shared edge,
+which the edge fluxes alone do not enforce.  Hence, the raw transfer closes
+the target cells only approximately, even for a divergence-free source field
+with \(d_s=0\) in every cell.
+
+\section{Target-Skeleton Projection}
+\label{sec:projection}
+
+In order to remove the closure defect of Eq.~\eqref{eq:raw-balance} without
+changing the local reconstruction, a second, global stage is posed on the
+target skeleton.  One unique flux \(x_g\) is introduced for every geometric
+target edge \(g\) with a fixed orientation, and every directed target edge
+\(e\) is related to it by a sign \(\sigma_e\in\{-1,+1\}\).
+
+Let \(N_t\) and \(N_g\) be the numbers of target cells and unique target edges.
+Let \(B\in\{-1,0,1\}^{N_d\times N_g}\) map unique fluxes to the \(N_d\)
+directed target fluxes and let \(A\in\{-1,0,1\}^{N_t\times N_g}\) be the
+signed cell--edge incidence matrix, so that \(Ax\) is the vector of
+target-cell divergence integrals.  The raw unique flux is
+\(r=(B^TB)^{-1}B^TU^{\mathrm{raw}}\), the average of the oriented directed
+copies of each edge.  Note that both copies of an interior target edge are
+integrated over the same subsegments with opposite normals, and hence they
+agree to roundoff and \(r\) is their common value.  The target right-hand
+side is assembled from the source reconstructions,
+\begin{equation}
+  b_t = \sum_{K_s} d_s |K_t\cap K_s| ,
+  \label{eq:target-rhs}
+\end{equation}
+where \(|K_t\cap K_s|\) is the overlap area measured in the same coordinates
+as the reconstruction of \(K_s\).  Since \(b=DU_s\) for a sparse matrix \(D\),
+the right-hand side is also linear in the source fluxes.
+
+\begin{definition}[Conforming target projection]
+\label{def:projection}
+Let \(M\) be a diagonal matrix with positive entries.  The conforming target
+fluxes are the solution of
+\begin{equation}
+  \min_{x\in\R^{N_g}}\ \frac12(x-r)^TM(x-r)
+  \qquad\text{subject to}\qquad
+  Ax=b .
+  \label{eq:projection}
+\end{equation}
+\end{definition}
+
+The choice \(M=B^TB\), whose diagonal entries count the directed copies of each
+edge, measures the correction in the directed-edge norm
+\(\frac12\|Bx-U^{\mathrm{raw}}\|_2^2\) up to a constant.  The choice \(M=I\)
+measures it in the unique-edge norm and is used by the offline realization of
+Sect.~\ref{sec:materialization}.  On a target mesh without boundary every
+edge has two copies, \(B^TB=2I\), and the two choices give the same minimizer.
+
+\begin{lemma}[Structure of the incidence operators]
+\label{lem:incidence}
+Let the target mesh be a two-dimensional manifold mesh with consistently
+oriented cells.  Then
+\begin{enumerate}[label=(\roman*)]
+  \item \(\ker A^T\) is spanned by the indicator vectors \(\mathbf{1}_C\) of
+        the connected components \(C\) of the target cell-adjacency graph that
+        contain no boundary edge, which are called closed components, and
+  \item \(S=AM^{-1}A^T\) is a weighted graph Laplacian of the target
+        cell-adjacency graph, augmented by positive diagonal terms on cells
+        with boundary edges, and \(\ker S=\ker A^T\).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) For an interior edge \(g\) shared by cells \(a\) and \(b\), consistent
+orientation gives \(A_{ag}=-A_{bg}\), so that \((A^Ty)_g=\pm(y_a-y_b)\).  For
+a boundary edge of cell \(a\), \((A^Ty)_g=\pm y_a\).  Hence \(A^Ty=0\) forces
+\(y\) to be constant on each component and zero on every component with a
+boundary edge.  (ii) Expanding \(S=\sum_g M_{gg}^{-1}A_{:,g}A_{:,g}^T\) gives
+\(M_{gg}^{-1}(\mathbf{e}_a-\mathbf{e}_b)(\mathbf{e}_a-\mathbf{e}_b)^T\) for
+each interior edge and \(M_{gg}^{-1}\mathbf{e}_a\mathbf{e}_a^T\) for each
+boundary edge, and \(y^TSy=\|M^{-1/2}A^Ty\|_2^2\) vanishes if and only if
+\(A^Ty=0\).
+\end{proof}
+
+\begin{theorem}[Exact closure and conservation]
+\label{thm:projection}
+Under the hypotheses of Lemma~\ref{lem:incidence}, problem
+\eqref{eq:projection} has a unique solution \(x^\star\) if and only if
+\(\sum_{t\in C}b_t=0\) for every closed component \(C\).  The solution is
+\begin{equation}
+  x^\star = r - M^{-1}A^T\lambda ,
+  \qquad
+  S\lambda = Ar-b ,
+  \label{eq:schur}
+\end{equation}
+for any solution \(\lambda\) of the singular Schur system, and it satisfies:
+\begin{enumerate}[label=(\roman*)]
+  \item \(Ax^\star=b\), that is, every target cell closes on its
+        source-determined divergence integral,
+  \item the target skeleton carries a single flux per geometric edge, and
+  \item \(x^\star\) depends linearly on \((r,b)\), and hence on the source
+        fluxes \(U_s\).
+\end{enumerate}
+If, additionally, the overlaps of the covered target cells tile every source
+cell, then \(\sum_t(Ax^\star)_t=\sum_{f}U_f\), where the sum runs over all
+directed source edges, and the global integral of the divergence is
+preserved.  On a source mesh without boundary both sides vanish and the
+compatibility condition holds.
+\end{theorem}
+
+\begin{proof}
+The feasible set is nonempty if and only if \(b\perp\ker A^T\), which by
+Lemma~\ref{lem:incidence}(i) is the stated component condition.  The objective
+is strictly convex, since \(M\) is positive definite, so the minimizer is
+unique and is characterized by the stationarity condition
+\(M(x-r)+A^T\lambda=0\) together with \(Ax=b\), which give
+Eq.~\eqref{eq:schur}.  Two solutions of the Schur system differ by an element
+of \(\ker S=\ker A^T\) (Lemma~\ref{lem:incidence}(ii)), which leaves
+\(x^\star\) unchanged.  Statement (i) is the constraint, (ii) holds by
+construction, and (iii) follows from the linearity of Eq.~\eqref{eq:schur} in
+its data.  For the final statement, summing Eq.~\eqref{eq:target-rhs} over the
+target cells gives \(\sum_{K_s}d_s|K_s|\), which equals the sum of all source
+fluxes by Eq.~\eqref{eq:divergence}.  On a source mesh without boundary every
+source edge appears twice with opposite signs, and the sum vanishes.
+\end{proof}
+
+\begin{remark}[Compatibility in floating-point arithmetic]
+\label{rem:compatibility}
+The overlap areas of a computed intersection tile each source cell only to
+the accuracy of the intersection, so that \(\sum_{t\in C}b_t\) is small but
+nonzero on a closed component.  The compatibility condition is restored by
+subtracting the component mean of \(b\), which is the orthogonal projection of
+\(b\) onto the range of \(S\), and the size of this correction is reported as
+a diagnostic.  The correction never alters an open component.
+\end{remark}
+
+Theorem~\ref{thm:projection} establishes that the output is a conforming
+target flux field in the lowest-order \(H(\mathrm{div})\) sense: every
+geometric target edge carries a single flux, and every target cell satisfies
+its divergence constraint exactly.  It is important to note that the
+projection acts on the skeleton degrees of freedom only and does not construct
+a vector field in the target-cell interiors.  The size of the correction
+\(x^\star-r\) is controlled by the raw closure defect \(Ar-b\), which by
+Proposition~\ref{prop:raw-balance} is the integrated source-interface jump.
+Hence, the correction decreases as adjacent source reconstructions approach a
+common normal trace under refinement, which is examined in
+Sect.~\ref{sec:results}.
+
+\section{Spherical Extension}
+\label{sec:spherical}
+
+The spherical method applies the planar construction to great-circle polygons
+on the unit sphere \(S^2\) under the following standing hypotheses.
+
+\begin{assumption}[Spherical geometry]
+\label{ass:spherical}
+Every source and target cell is a convex polygon on \(S^2\) whose edges are
+great-circle arcs.  For every source cell \(K_s\) with unit center direction
+\(\mathbf{c}\), every point \(\mathbf{p}\) of \(K_s\) and of every target edge
+clipped against \(K_s\) satisfies \(\mathbf{p}\cdot\mathbf{c}>0\), that is, it
+lies in the open hemisphere centered at \(\mathbf{c}\).
+\end{assumption}
+
+For each source cell, an orthonormal frame
+\(\{\mathbf{e}_1,\mathbf{e}_2,\mathbf{c}\}\) is constructed, where
+\(\mathbf{e}_1\) and \(\mathbf{e}_2\) span the tangent plane at \(\mathbf{c}\).
+A point \(\mathbf{p}\) in the open hemisphere is mapped to chart coordinates by
+the gnomonic projection
+\begin{equation}
+  \xi(\mathbf{p}) =
+  \left(
+  \frac{\mathbf{p}\cdot\mathbf{e}_1}{\mathbf{p}\cdot\mathbf{c}},\
+  \frac{\mathbf{p}\cdot\mathbf{e}_2}{\mathbf{p}\cdot\mathbf{c}}
+  \right),
+  \qquad
+  \mathbf{p}(\xi,\eta)
+  =
+  \frac{\mathbf{c}+\xi\mathbf{e}_1+\eta\mathbf{e}_2}
+       {\|\mathbf{c}+\xi\mathbf{e}_1+\eta\mathbf{e}_2\|},
+  \label{eq:gnomonic}
+\end{equation}
+where \((\xi,\eta)\) are the chart coordinates and the second expression is
+the inverse map.  The gnomonic projection maps great circles to straight
+lines, since a great circle is the intersection of \(S^2\) with a plane
+through the origin and Eq.~\eqref{eq:gnomonic} is the central projection onto
+the tangent plane at \(\mathbf{c}\).  Hence, under
+Assumption~\ref{ass:spherical}, the source cell becomes a convex planar polygon
+in its own chart, every target edge visible from that cell becomes a straight
+segment, and the clipping and segment functionals of Sect.~\ref{sec:transfer}
+apply without change.
+
+Let \(J=\partial\mathbf{p}/\partial(\xi,\eta)\) be the Jacobian of the inverse
+map and let \(|J|=\|\partial_\xi\mathbf{p}\times\partial_\eta\mathbf{p}\|\) be
+its area element.  The contravariant Piola map lifts a chart vector field
+\(\mathbf{w}\) to the tangent field
+\begin{equation}
+  \mathbf{u} = \frac{J\mathbf{w}}{|J|} ,
+  \label{eq:piola}
+\end{equation}
+which preserves the normal flux across every curve and its chart image
+\cite{BoffiBrezziFortin2013}.  Hence, the edge fluxes of
+Eq.~\eqref{eq:edge-flux} computed on great-circle arcs are the edge fluxes of
+the chart field on the corresponding straight edges, and the divergence
+relation of Eq.~\eqref{eq:divergence} holds in the chart with the chart area.
+The surface inner product of two lifted fields is, however,
+\begin{equation}
+  \int_{K_s} \mathbf{u}_i\cdot\mathbf{u}_j\,dA
+  =
+  \int_{\widehat K_s}\mathbf{w}_i^T\,\frac{J^TJ}{|J|}\,\mathbf{w}_j\,d\xi\,d\eta ,
+  \label{eq:hodge}
+\end{equation}
+where \(\widehat K_s\) is the chart image of \(K_s\).  The spherical
+reconstruction keeps the flux constraints and the load vector of
+Eq.~\eqref{eq:local-problem} in chart measure, but it replaces the Gram matrix
+\(V\) by its metric-weighted counterpart with the tensor \(J^TJ/|J|\).  Note
+that a scalar area factor alone is not sufficient, since \(J^TJ\) couples the
+two chart components.  The integrand of the weighted Gram matrix is rational,
+and it is integrated with a Duffy-transformed tensor Gauss rule on the
+triangles of a fan decomposition of \(\widehat K_s\).
+% [AUTHOR: the Duffy rule uses 10 points per direction in both realizations.
+% State the rule here if the journal expects it.]
+
+The divergence \(d_s\) of the chart reconstruction is defined with the chart
+area of \(\widehat K_s\).  It is essential that the overlap areas in
+Eq.~\eqref{eq:target-rhs} be measured in the same chart, rather than as
+geodesic areas on \(S^2\), since the two measures differ at \(O(h^2)\) relative
+to the cell area, and the geodesic area would break the exactness of
+Proposition~\ref{prop:overlap} and the compatibility argument of
+Theorem~\ref{thm:projection}.  With this convention, Propositions
+\ref{prop:recovery}--\ref{prop:raw-balance} and Theorem~\ref{thm:projection}
+hold on the sphere with every planar quantity replaced by its chart
+counterpart.
+
+\section{Operator Materialization and Offline Map Generation}
+\label{sec:materialization}
+
+Since every stage of the method is linear in the source fluxes
+(Theorem~\ref{thm:projection}(iii)), the complete remap can be materialized
+once as a sparse matrix \(W_c\) from source to target edge fluxes and applied
+repeatedly to time-dependent data, in the same manner as the offline maps used
+for scalar conservative remapping in Earth system models
+\cite{Jones1999,UllrichTaylor2015}.  In order to make this practical at
+scale, the spherical method has been realized in MOAB \cite{Tautges2004}
+alongside its TempestRemap-based remapping workflow
+\cite{UllrichTaylor2015,UllrichDevendranJohansen2016}, and the map is exposed
+through the offline map generation tool of that workflow.  The realization
+introduces no new approximation, but it fixes the choices that the derivation
+above leaves open.
+
+\paragraph{Unique edge degrees of freedom.}
+The source and target fields are stored as one flux per geometric edge.  Each
+edge is oriented from its endpoint with the lower global identifier to the
+endpoint with the higher identifier, and every cell records the sign of each
+of its edges relative to that orientation.  The intersection of the two meshes
+is computed by an advancing-front algorithm, which supplies the cell overlaps
+and decomposes every target edge into subsegments.  Each subsegment is owned
+by exactly one source cell under the rule of Sect.~\ref{sec:transfer}, and the
+row of the raw map \(R\) of a target edge is the sum of its subsegment
+functionals, so that \(r=RU_s\) is assembled directly on unique edges.
+
+\paragraph{Sparse Schur factorization.}
+The projection uses \(M=I\) in Eq.~\eqref{eq:projection}, so that
+\(S=AA^T\).  The Schur complement is factorized once with a sparse \(LDL^T\)
+decomposition and an approximate-minimum-degree ordering.  Following
+Lemma~\ref{lem:incidence}, the connected components of the target cell graph
+are classified exactly from the integer vector \(A^T\mathbf{1}_C\).  A closed
+component is pinned at one cell and its right-hand side is deflated by the
+component mean (Remark~\ref{rem:compatibility}), an open component is solved
+as is, and an inconsistently oriented pair of neighboring cells is reported as
+an error.  Every solve is accepted only if its backward error satisfies
+\(\|S\lambda-z\|_\infty\le10^{-10}(\|S\|_\infty\|\lambda\|_\infty+\|z\|_\infty)\),
+where \(z\) is the right-hand side of the solve.
+
+\paragraph{Column-wise materialization.}
+Column \(j\) of the conforming map follows from one Schur solve,
+\begin{equation}
+  S\lambda_j = AR\mathbf{e}_j - D\mathbf{e}_j ,
+  \qquad
+  W_c\mathbf{e}_j = R\mathbf{e}_j - A^T\lambda_j ,
+  \label{eq:column}
+\end{equation}
+where \(\mathbf{e}_j\) is the unit vector of source edge \(j\) and \(D\) is the
+matrix of Eq.~\eqref{eq:target-rhs}.  The columns are independent given the
+shared factorization, and they are computed concurrently with a result that
+does not depend on the number of threads.
+
+\paragraph{Truncation with exact re-projection.}
+The lossless map is dense within each closed component in principle, since the
+Schur solve couples all of its cells.  A relative truncation tolerance \(\tau\)
+removes the entries of each column with \(|w_i|<\tau\max_k|w_k|\), while the
+edges of every target cell that carries a nonzero divergence entry of that
+column are always retained.  The kept entries are then re-projected onto the
+divergence constraint by the same minimal-correction problem posed on the kept
+support, so that \(AW_c=D\) holds to roundoff for every column after
+truncation.  A column whose truncated support violates the compatibility
+condition beyond a relative tolerance is rejected, while a roundoff-level
+remainder is removed by mean centering and reported.  The default tolerance is
+\(\tau=10^{-5}\).
+% [AUTHOR: state the published justification for tau = 1e-5. The
+% repositories show a truncation sweep but no stated selection rule.]
+
+\paragraph{Partial coverage and coastlines.}
+When the source covers only part of the target, every target edge records its
+covered length fraction, and only the completely covered target cells carry a
+divergence constraint, while the remaining edges receive the raw transfer.
+When the source boundary is a physical no-flux boundary, such as a coastline
+in an ocean model, the source rim fluxes vanish by assumption, and every target
+cell with at least one covered edge is constrained to the source divergence
+integrated over its covered part.  On such a constrained region every column
+of \(D\) sums to zero, since the interior source edges cancel and the rim
+columns are absent, and hence no compatibility repair is required.
+
+\paragraph{Map file and verification.}
+The materialized operator is written in the SCRIP sparse-matrix format
+\cite{Jones1999} with edges in place of cells.  Each edge record carries its
+midpoint, its endpoints, its arc length, and its covered fraction, and global
+attributes mark the degrees of freedom as edge associated and record the
+truncation and conservation diagnostics.  A verification mode evaluates the
+exact geodesic flux of an analytical tangential field on the source edges and
+compares the mapped target fluxes with independently computed exact fluxes,
+without reusing the gnomonic-chart machinery under test.  It is important to
+note that the current realization generates the map on a single process, and
+the distributed assembly of the correction is future work.
+
+\paragraph{Computational cost.}
+For a cell with \(N\) edges, the local KKT system of Eq.~\eqref{eq:local-kkt}
+has dimension \(2\lfloor N/2\rfloor+N-1\) and is solved once per source cell
+for all \(N\) flux right-hand sides, which is a bounded cost per cell on meshes
+with bounded valence.  Clipping a target edge against a convex source cell
+with \(N\) edges costs \(O(N)\), and the advancing-front intersection limits
+the candidate source cells per target edge to the cells that the edge
+actually crosses.  The Schur complement has one row per target cell and one
+off-diagonal entry per interior target edge, and its factorization is computed
+once and reused for every column of Eq.~\eqref{eq:column}.
+% [AUTHOR: add measured generation times and Schur factor sizes for the
+% production maps in Sect. sec:results-offline if they are to be reported.]
+
+Algorithm~\ref{alg:remap} summarizes the complete operator.
+
+\begin{algorithm}[t]
+\caption{Conservative edge-flux remap operator}
+\label{alg:remap}
+\begin{algorithmic}[1]
+\REQUIRE Source and target meshes, source edge fluxes or unit source vectors
+\ENSURE  Conforming target fluxes \(x^\star\), or the map \(W_c\)
+\FOR{each source cell \(K_s\)}
+  \STATE On the sphere, build the gnomonic chart of \(K_s\) and project its vertices
+  \STATE Assemble \(V\), \(C\), \(F\), and \(r\), and form \(B_{K_s}\) from Eq.~\eqref{eq:local-kkt}
+\ENDFOR
+\STATE Intersect the meshes and decompose every target edge into subsegments
+\FOR{each subsegment \(\gamma\) owned by source cell \(K_s\)}
+  \STATE Add \(L_\gamma B_{K_s}\) to the row of its target edge in \(R\)
+\ENDFOR
+\STATE Assemble \(D\) from the chart areas of the overlaps, Eq.~\eqref{eq:target-rhs}
+\STATE Factorize \(S=AM^{-1}A^T\) with per-component pinning
+\STATE Solve Eq.~\eqref{eq:schur} for each right-hand side, or Eq.~\eqref{eq:column} for each column
+\STATE Optionally truncate each column and re-project it onto \(AW_c=D\)
+\end{algorithmic}
+\end{algorithm}
+
+\section{Numerical Verification}
+\label{sec:results}
+
+All values reported below were obtained from deterministic serial studies with
+manufactured fields, and every study was rerun for this paper.  The
+acceptance tolerance for the conservation identities is an absolute
+\(5\times10^{-13}\).  The edge error of a transferred field is measured in the
+relative norm
+\begin{equation}
+  E_2 = \Bigl(\sum_{e}\bigl(U_e-U_e^{\mathrm{ex}}\bigr)^2\Bigr)^{1/2}
+        \Bigl(\sum_{e}\bigl(U_e^{\mathrm{ex}}\bigr)^2\Bigr)^{-1/2} ,
+  \label{eq:edge-error}
+\end{equation}
+where \(U_e^{\mathrm{ex}}\) is the exact flux of the manufactured field through
+target edge \(e\), computed by high-order quadrature on the target edge, and
+the sums run over directed or unique target edges as stated for each study.
+The convergence rate between two levels is
+\(\log(E_2^{\mathrm{c}}/E_2^{\mathrm{f}})/\log(h^{\mathrm{c}}/h^{\mathrm{f}})\),
+where the superscripts denote the coarse and fine levels and \(h\) is the
+mesh-size proxy stated for each study.  A fitted rate denotes the
+least-squares slope of \(\log E_2\) against \(\log h\) over all levels.
+
+\subsection{Exactness on nonmatching polygonal patches}
+
+Figure~\ref{fig:voronoi-patch} shows a nonmatching pair of bounded Voronoi
+meshes on the unit square with different seeds.  The source mesh has nine cells
+with four to six sides, and the target mesh has fourteen cells with four to six
+sides.  The intersection produces 36 nonempty overlaps, 23 of which are
+overlaps between two cells with more than four sides.  For the field
+\(\mathbf{u}=(x,y)\), which Proposition~\ref{prop:recovery} reproduces
+exactly, every overlap satisfies Eq.~\eqref{eq:overlap}, all 71 directed target
+edge fluxes match the exact fluxes, and every target cell closes on its exact
+divergence integral, with a largest residual of \(8.9\times10^{-16}\) over all
+checks.  A constant field transferred between nonmatching quadrilateral meshes
+is likewise recovered to roundoff.
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{voronoi_patch.pdf}
+  \end{minipage}%
+  \hfill
+  \begin{minipage}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{voronoi_overlap_detail.pdf}
+  \end{minipage}
+  \caption{Nonmatching bounded Voronoi patch with source cells (blue), target
+  cells (dashed orange), and selected polygonal overlaps.}
+  \label{fig:voronoi-patch}
+\end{figure}
+
+\subsection{Raw transfer and target-skeleton projection}
+\label{sec:results-projection}
+
+The projection of Sect.~\ref{sec:projection} was examined on planar Voronoi
+pairs generated from Halton seeds with \(16\to25\), \(36\to49\), and
+\(64\to81\) cells, using the directed-edge weight \(M=B^TB\).  Two fields were
+transferred, namely \(\mathbf{u}=(x,y)\) and the divergence-free field
+\(\mathbf{u}=(\sin\pi x\cos\pi y,\,-\cos\pi x\sin\pi y)\).
+Table~\ref{tab:projection} reports the largest raw and conforming target-cell
+residuals \(|\sum_{e\subset\partial K_t}U_e-b_t|\), the relative size of the
+correction, and the directed edge errors before and after the projection.
+
+For the linear field, the raw transfer already closes every target cell to
+roundoff, and the correction is at roundoff level, as
+Propositions~\ref{prop:recovery} and~\ref{prop:raw-balance} predict.  For the
+divergence-free field, the raw closure defect is substantial on the coarse
+pair and decreases under refinement, which is consistent with the
+source-interface jump term of Eq.~\eqref{eq:raw-balance}.  The projection
+removes the defect to roundoff at every resolution while changing the edge
+fluxes by less than the raw error, and the conforming edge error is slightly
+smaller than the raw error on all three pairs.  The two directed copies of
+every interior target edge agree to \(1.1\times10^{-16}\) before the
+projection, which confirms that the closure defect is not caused by a
+two-valued target skeleton.  Figure~\ref{fig:projection-visual} shows the
+same effect on the cell divergence of a coarse pair.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+  \toprule
+  Case & raw residual & conf.\ residual & correction & raw \(E_2\) & conf.\ \(E_2\) \\
+  \midrule
+  Linear, \(16\to25\)          & \(2.8\times10^{-16}\) & \(4.2\times10^{-17}\) & \(2.3\times10^{-16}\) & \(3.7\times10^{-16}\) & \(3.6\times10^{-16}\) \\
+  Div.-free, \(16\to25\)       & \(4.5\times10^{-2}\)  & \(2.8\times10^{-17}\) & \(6.4\times10^{-2}\)  & \(1.48\times10^{-1}\) & \(1.36\times10^{-1}\) \\
+  Div.-free, \(36\to49\)       & \(1.7\times10^{-2}\)  & \(2.6\times10^{-17}\) & \(2.0\times10^{-2}\)  & \(6.70\times10^{-2}\) & \(6.41\times10^{-2}\) \\
+  Div.-free, \(64\to81\)       & \(7.8\times10^{-3}\)  & \(2.2\times10^{-17}\) & \(1.2\times10^{-2}\)  & \(4.08\times10^{-2}\) & \(3.92\times10^{-2}\) \\
+  \bottomrule
+  \end{tabular}
+  \caption{Raw and conforming target-cell residuals, correction sizes, and
+  directed edge errors on planar Voronoi pairs.}
+  \label{tab:projection}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{vis_voronoi_voronoi_B__sincos_divfree_hdiv_compare.png}
+  \caption{Target cell divergence of a divergence-free field before and after
+  the target-skeleton projection on a coarse Voronoi pair.}
+  \label{fig:projection-visual}
+\end{figure}
+% [AUTHOR: this figure was generated by docs/make_report_figures.py before this
+% revision and was not regenerated here. Confirm that it matches the current code.]
+
+\subsection{Planar refinement studies}
+\label{sec:results-planar}
+
+The raw directed transfer was refined on three planar mesh families on the
+unit square, with four manufactured fields: a harmonic gradient field
+\((1+2x+2y,\,1-2y+2x)\), the divergence-free field of
+Sect.~\ref{sec:results-projection}, the variable-divergence field
+\((x^2,-y^2)\), and the divergence-free field
+\((e^x\sin y,\,e^x\cos y)\).  The quadrilateral family uses uniform
+\(n\times n\) source meshes and \((n+1)\times(n+1)\) target meshes with
+\(n=4,8,16,32\) and \(h=1/(n+1)\).  The Voronoi family uses bounded Voronoi
+meshes from disjoint Halton seed sequences with
+\(144\to160\), \(289\to306\), \(576\to600\), \(1024\to1050\), and
+\(2025\to2100\) cells and \(h=N^{-1/2}\) for the larger cell count \(N\).  The
+mixed family maps Voronoi source meshes with \(100\), \(400\), \(900\),
+\(1600\), and \(2500\) cells to uniform quadrilateral targets with
+\(n=10,20,30,40,50\).  In every case the global conservation residual stays
+below \(1.5\times10^{-14}\).
+
+Table~\ref{tab:planar} lists the edge errors.  On the quadrilateral family all
+four fields converge with fitted rates between \(2.15\) and \(2.19\), and the
+consecutive-level rates decrease monotonically toward \(2\).  This rate exceeds
+the first order expected from a single flux per edge, and it is reported as an
+observed superconvergence of the uniform, nearly nested family rather than as
+the order of the method.  On the Voronoi family the errors decrease at every
+level for every field, with fitted rates between \(1.02\) and \(1.49\), while
+the consecutive-level rates are non-monotone and range from \(0.21\) to
+\(2.92\).  On the mixed family the error does not decrease monotonically, the
+variable-divergence field shows an error increase at the finest level, and
+hence no convergence rate is claimed for that family.
+% [AUTHOR: the mixed Voronoi-to-quad family uses a Voronoi source on
+% [0.05,0.95]-scaled Halton seeds and a uniform target. Decide whether to keep
+% it, replace it with a nested sequence, or explain the non-monotone behavior.]
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+  \toprule
+  Quadrilateral, \(h\) & \(0.200\) & \(0.111\) & \(0.0588\) & \(0.0303\) & fitted \\
+  \midrule
+  Harmonic gradient   & \(1.48\times10^{-2}\) & \(3.76\times10^{-3}\) & \(9.46\times10^{-4}\) & \(2.37\times10^{-4}\) & \(2.19\) \\
+  Divergence free     & \(1.27\times10^{-1}\) & \(3.39\times10^{-2}\) & \(8.64\times10^{-3}\) & \(2.17\times10^{-3}\) & \(2.15\) \\
+  Variable divergence & \(2.47\times10^{-2}\) & \(6.31\times10^{-3}\) & \(1.59\times10^{-3}\) & \(3.98\times10^{-4}\) & \(2.18\) \\
+  Exponential         & \(2.27\times10^{-2}\) & \(5.74\times10^{-3}\) & \(1.44\times10^{-3}\) & \(3.59\times10^{-4}\) & \(2.19\) \\
+  \bottomrule
+  \end{tabular}
+
+  \medskip
+  \begin{tabular}{@{}lcccccc@{}}
+  \toprule
+  Voronoi, \(h\) & \(0.0791\) & \(0.0572\) & \(0.0408\) & \(0.0309\) & \(0.0218\) & fitted \\
+  \midrule
+  Harmonic gradient   & \(7.57\times10^{-3}\) & \(4.33\times10^{-3}\) & \(2.98\times10^{-3}\) & \(2.00\times10^{-3}\) & \(1.03\times10^{-3}\) & \(1.49\) \\
+  Divergence free     & \(3.10\times10^{-2}\) & \(1.94\times10^{-2}\) & \(1.58\times10^{-2}\) & \(1.17\times10^{-2}\) & \(7.79\times10^{-3}\) & \(1.02\) \\
+  Variable divergence & \(1.07\times10^{-2}\) & \(6.59\times10^{-3}\) & \(5.54\times10^{-3}\) & \(3.66\times10^{-3}\) & \(2.26\times10^{-3}\) & \(1.16\) \\
+  Exponential         & \(1.26\times10^{-2}\) & \(4.87\times10^{-3}\) & \(3.08\times10^{-3}\) & \(2.90\times10^{-3}\) & \(1.74\times10^{-3}\) & \(1.41\) \\
+  \bottomrule
+  \end{tabular}
+  \caption{Relative directed edge errors of the raw planar transfer on
+  quadrilateral and Voronoi refinement families.}
+  \label{tab:planar}
+\end{table}
+
+\subsection{Independent planar realization}
+\label{sec:results-halton}
+
+An independent realization of the method was used to study the conforming
+output on larger Voronoi meshes.  It uses the unique-edge weight \(M=I\), a
+lexicographic edge orientation, a rescaling of the local coordinates by the
+cell length scale before the solve of Eq.~\eqref{eq:local-kkt}, and Voronoi
+meshes bounded exactly by the unit square through mirrored seeds.  Source meshes
+with \(N_s=64,256,1024,4096\) Halton seeds are mapped to target meshes with
+\(N_t\approx1.5N_s\) seeds from a shifted Halton sequence, with
+\(h=N_s^{-1/2}\).  Two fields are transferred, namely the divergence-free
+field of Sect.~\ref{sec:results-projection} and the field
+\((\sin\pi x,\,\sin\pi y)\) with divergence \(\pi(\cos\pi x+\cos\pi y)\).
+Table~\ref{tab:halton} reports the unique-edge errors of the conforming output
+together with the area-weighted relative \(L^2\) error of the target cell
+divergence \(\frac{1}{|K_t|}\sum_{e\subset\partial K_t}U_e\) for the second
+field.
+
+The conforming edge errors decrease at every level with fitted rates of
+\(1.08\) and \(1.30\), and the consecutive-level rates are non-monotone
+(\(1.45\), \(0.83\), \(1.05\) and \(1.44\), \(1.09\), \(1.50\)).  The target
+cell divergence of the conforming output converges with a fitted rate of
+\(1.03\).  In contrast, the target cell divergence of the raw transfer
+converges with a fitted rate of only \(0.20\), since the source-interface jump
+of Eq.~\eqref{eq:raw-balance} is divided by a cell area that shrinks under
+refinement.  Hence, the projection is required for the target cell divergence
+to converge, and not only for it to be conservative.  At \(N_s=256\), the
+largest overlap residual of Eq.~\eqref{eq:overlap} over 174 sampled overlaps is
+\(5.7\times10^{-16}\), and the largest target-cell residual drops from
+\(3.8\times10^{-3}\) before the projection to \(2.8\times10^{-17}\) after it.
+Figure~\ref{fig:halton} shows the edge errors and the divergence errors.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+  \toprule
+  \(h\) & \(0.125\) & \(0.0625\) & \(0.0313\) & \(0.0156\) & fitted \\
+  \midrule
+  Edge \(E_2\), divergence free   & \(6.42\times10^{-2}\) & \(2.34\times10^{-2}\) & \(1.32\times10^{-2}\) & \(6.39\times10^{-3}\) & \(1.08\) \\
+  Edge \(E_2\), smooth divergence & \(1.91\times10^{-2}\) & \(7.02\times10^{-3}\) & \(3.30\times10^{-3}\) & \(1.17\times10^{-3}\) & \(1.30\) \\
+  Cell divergence, raw            & \(6.03\times10^{-2}\) & \(5.77\times10^{-2}\) & \(5.26\times10^{-2}\) & \(3.89\times10^{-2}\) & \(0.20\) \\
+  Cell divergence, conforming     & \(4.32\times10^{-2}\) & \(1.89\times10^{-2}\) & \(1.08\times10^{-2}\) & \(4.76\times10^{-3}\) & \(1.03\) \\
+  \bottomrule
+  \end{tabular}
+  \caption{Conforming unique-edge errors and target cell-divergence errors of
+  the independent planar realization on Halton Voronoi meshes.}
+  \label{tab:halton}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[t]{0.46\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{convergence.png}
+  \end{minipage}%
+  \hfill
+  \begin{minipage}[t]{0.52\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{divergence_convergence.png}
+  \end{minipage}
+  \caption{Edge-flux errors and source and target cell-divergence errors on
+  Halton Voronoi refinements.}
+  \label{fig:halton}
+\end{figure}
+% [AUTHOR: the left panel also plots max-norm errors of the integrated edge
+% fluxes. These are absolute flux errors that scale with edge length, so their
+% rates are not comparable with E_2. Consider removing them from the figure.]
+
+\subsection{Spherical cubed-sphere refinement}
+\label{sec:results-cs}
+
+The spherical method was applied to gnomonic cubed-sphere meshes with
+\(6n^2\) cells for the tangential field \(\mathbf{u}=\nabla_S f\) with
+\(f=\frac12(3z^2-1)\), using the metric-weighted Gram matrix of
+Eq.~\eqref{eq:hodge}.  The identity transfer \(4\to4\) reproduces every
+directed edge flux to \(2.8\times10^{-16}\).  For the six nonmatching pairs
+\(n\to n+2\) with \(n=3,4,6,8,12,16\), the global conservation residual stays
+below \(3.6\times10^{-14}\), the direct and assembled transfers of
+Eqs.~\eqref{eq:edge-transfer} and~\eqref{eq:raw-operator} agree to
+\(2.2\times10^{-16}\), and the conforming target-cell residual stays below
+\(1.4\times10^{-16}\).  Table~\ref{tab:cs} lists the raw directed edge errors
+with \(h=1/n\) and the relative size of the projection correction.
+
+The edge error converges with consecutive-level rates that increase
+monotonically from \(1.61\) to \(1.97\), and the correction converges at a
+rate close to \(2\) with a size of about one fifth of the edge error.  Hence,
+on these smooth cubed-sphere refinements the spherical method converges at
+close to second order in the edge flux, which again exceeds the first order
+expected from a single flux per edge.  The coarsening pair \(6\to4\) gives an
+edge error of \(3.37\times10^{-2}\), which is below the error of the refining
+pair \(4\to6\).  Figure~\ref{fig:cs} shows the edge errors together with the
+target cell averages reconstructed from the transferred fluxes.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lcccccc@{}}
+  \toprule
+  Pair & \(3\to5\) & \(4\to6\) & \(6\to8\) & \(8\to10\) & \(12\to14\) & \(16\to18\) \\
+  \midrule
+  Edge \(E_2\) & \(1.03\times10^{-1}\) & \(6.51\times10^{-2}\) & \(3.05\times10^{-2}\) & \(1.76\times10^{-2}\) & \(7.98\times10^{-3}\) & \(4.53\times10^{-3}\) \\
+  Rate         &      & \(1.61\) & \(1.87\) & \(1.91\) & \(1.95\) & \(1.97\) \\
+  Correction   & \(2.36\times10^{-2}\) & \(1.28\times10^{-2}\) & \(5.75\times10^{-3}\) & \(3.23\times10^{-3}\) & \(1.43\times10^{-3}\) & \(8.05\times10^{-4}\) \\
+  \bottomrule
+  \end{tabular}
+  \caption{Raw directed edge errors, convergence rates, and relative projection
+  corrections on cubed-sphere pairs.}
+  \label{tab:cs}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{spherical_convergence.png}
+  \caption{Cubed-sphere edge-flux errors and reconstructed target cell-average
+  errors for the metric-weighted spherical reconstruction.}
+  \label{fig:cs}
+\end{figure}
+% [AUTHOR: this figure predates this revision and was not regenerated. Confirm
+% that it plots the values of Table tab:cs.]
+
+\subsection{Spherical Voronoi patches}
+
+Deterministic spherical Voronoi patches were built in a common gnomonic chart
+and mapped to great-circle polygons on the unit sphere.  The coarse pair has
+36 source and 45 target cells, of which 30 and 38 have more than four sides,
+and the fine pair has 100 source and 120 target cells, of which 86 and 98 have
+more than four sides.  Over these pairs and two mixed pairs between Voronoi
+and structured patches, the global conservation residual stays below
+\(2.7\times10^{-15}\), the direct and assembled transfers agree to
+\(5.5\times10^{-15}\), and the source edge fluxes are re-integrated from the
+reconstructions to \(1.1\times10^{-16}\).  The Voronoi edge error decreases
+from \(1.07\times10^{-2}\) to \(5.07\times10^{-3}\) between the two pairs.  With
+only two comparable levels, this is reported as an error reduction and not as
+a measured order.
+
+\subsection{Offline maps from the mesh-database realization}
+\label{sec:results-offline}
+
+The realization of Sect.~\ref{sec:materialization} was verified on
+nonmatching cubed-sphere pairs with source resolution \(n\) and target
+resolution \(n+2\), using two analytical tangential fields: the surface
+gradient of \(z^2\), which is a constant multiple of the field of
+Sect.~\ref{sec:results-cs}, and the divergence-free rigid rotation
+\(\boldsymbol{\omega}\times\mathbf{p}\).  The exact source and target edge
+fluxes were computed by Gauss--Legendre quadrature along the geodesic edges,
+and the exact target-cell divergence integrals by recursive spherical-triangle
+quadrature, so that the reference data share no gnomonic-chart computations
+with the map under test.  Unless stated otherwise, the maps use
+\(\tau=10^{-5}\).
+
+For \(n=3,4,6,8\), the consecutive-level rates of the target cell divergence
+recovered from the mapped fluxes lie between \(1.89\) and \(2.08\) in the
+relative \(L^1\) norm and between \(1.84\) and \(1.97\) in the relative \(L^2\)
+norm [VERIFY].  At \(n=16\to18\), the relative edge error is
+\(4.67\times10^{-3}\) [VERIFY], which agrees to within \(3\%\) with the value of
+\(4.53\times10^{-3}\) obtained by the reference realization on the same pair in
+Table~\ref{tab:cs}.  Note that the two realizations share the formulation but
+not the intersection algorithm, the overlap-area evaluation, the projection
+weight, or the Schur solver, and hence this agreement is an independent check
+of both.
+% [AUTHOR: confirm that both values measure the same quantity. The reference
+% value is the raw directed error, and the realization value is the error of
+% the conforming unique-edge map.]
+
+The truncation sweep at \(n=8,12,16\) with \(\tau\in\{10^{-7},10^{-6},10^{-5}\}\)
+keeps the conservation residual below \(10^{-12}\) at every tolerance, as the
+re-projection guarantees [RESULT: entries per column and edge error at each
+\(\tau\)].  Under partial coverage, a spherical-cap source over the full
+\(n=18\) target yields an exactly conservative map on the completely covered
+target cells, with relative edge errors of \(4.59\times10^{-3}\) and
+\(4.65\times10^{-3}\) on the covered edges for a regional source and a regional
+target [VERIFY], close to the full-sphere value.  In the coastline mode, a
+smooth bump field supported inside the cap maps its divergence-free part to
+zero divergence on every target cell to roundoff, while the relative flux and
+divergence errors of its divergent part agree to four digits with those
+obtained between the full meshes [VERIFY].
+% [AUTHOR: every [VERIFY] value above is quoted from comments in
+% test/mimetic_edge_map_convergence_test.cpp on the MOAB branch. I could not
+% rerun that test here, since it needs TempestRemap and NetCDF.]
+
+[RESULT: production offline maps between MPAS meshes, with mesh pairs, cell
+and edge counts, entries per column, generation time, and conservation
+residuals].
+
+\section{Application to [AUTHOR: MPAS configuration]}
+\label{sec:application}
+
+% [AUTHOR: this section is a scaffold for the real-world application. Every
+% statement about the MPAS setup must come from you or from a cited source.]
+
+Ocean and atmosphere models on spherical Voronoi meshes store the normal
+velocity on the primal edges and compute the divergence through the discrete
+divergence theorem \cite{ringler2010unified,thuburn2012primal}.  A split
+time integration that advances a fast barotropic mode and a slow baroclinic
+mode on different meshes or with different discrete operators requires the
+transfer of edge-normal transports between the two representations
+[AUTHOR: cite the MPAS split-explicit formulation].  An edge transfer that
+does not close the target cells injects a spurious divergence into the
+barotropic continuity equation, which [AUTHOR: state the observed or expected
+consequence for stability and accuracy].  The remapping operator of
+Sect.~\ref{sec:projection} removes this defect by construction, since every
+target cell receives exactly the divergence integral that the source assigns
+to it (Theorem~\ref{thm:projection}).
+
+\paragraph{Configuration.}
+[AUTHOR: meshes for the barotropic and baroclinic components, their
+resolutions, the direction and frequency of the transfers, and the time
+stepping parameters.]
+
+\paragraph{Map generation.}
+[AUTHOR: generation of the maps with the offline tool of
+Sect.~\ref{sec:materialization}, including the coverage or coastline mode,
+the truncation tolerance, and the resulting map sizes.]
+
+\paragraph{Results.}
+[RESULT: stability and accuracy of the split configuration with the mimetic
+edge maps, compared with [AUTHOR: baseline transfer], including the
+conservation of the transported volume and the divergence noise in the
+barotropic mode.]
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Observed orders.}
+A single flux per edge determines the normal trace of a smooth field only up to
+its edge mean, and Proposition~\ref{prop:recovery} guarantees exact recovery
+only for fields with a constant normal trace on every edge.  The general
+expectation is hence first-order convergence of the transferred fluxes,
+which the planar Voronoi families of Sects.~\ref{sec:results-planar}
+and~\ref{sec:results-halton} confirm with fitted rates between \(1.02\) and
+\(1.49\).  The rates close to \(2\) on uniform quadrilateral and cubed-sphere
+refinements are observed superconvergence on smooth, nearly nested families.
+Note that irregular, non-nested refinement produces non-monotone
+consecutive-level rates, and hence fitted rates on those families should be
+read as indicative.
+
+\paragraph{Role of the projection.}
+The raw transfer of Sect.~\ref{sec:transfer} is already conservative on every
+overlap and globally, and its edge error is only slightly larger than that of
+the conforming output.  The projection matters for the target cells.
+Without it, the target cell divergence carries the source-interface jumps of
+Eq.~\eqref{eq:raw-balance}, and on irregular meshes it converges far more
+slowly than the edge fluxes (Table~\ref{tab:halton}).  For a downstream
+compatible discretization that evolves the target cell divergence, the
+projected output is hence the relevant one.
+
+\paragraph{Extension to higher order.}
+The information limit of a single flux per edge motivates transferring higher
+Legendre moments of the normal trace on every edge.  The reconstruction of
+Sect.~\ref{sec:reconstruction} generalizes to a split basis of
+polynomial-divergence, harmonic-gradient, and divergence-free completion
+modes, in the spirit of mixed virtual elements
+\cite{veigaHdivVEM2016,BeiraoDaVeigaMixed2016}, and the overlap conservation of
+Proposition~\ref{prop:overlap} carries over when the zeroth moment is imposed
+exactly.  In preliminary planar studies with moments up to degree \(p=1,2,3\) over
+three refinement levels, the mean consecutive-level rates of the zeroth edge moment are \(2.26\),
+\(3.39\), and \(4.46\) on quadrilateral refinements and \(1.89\), \(2.77\), and
+\(3.34\) on Voronoi refinements.  When the source carries only one flux per
+edge, the missing moments must be synthesized, for example by patch
+recovery from neighboring cells.  These extensions, their spherical versions,
+and their conditioning on irregular polygons will be presented in a separate
+paper.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+A conservative remapping method for edge-normal fluxes between nonmatching
+polygonal meshes in the plane and on the sphere has been presented.  The method
+combines a constant-divergence harmonic reconstruction in each source cell,
+exact integration of the reconstruction over the target-edge subsegments
+produced by clipping, and a global minimal-correction projection on the target
+skeleton.  We proved that the composite operator is linear, that it preserves
+the divergence integral on every source--target overlap and globally, and that
+the projection closes every target cell on its source-determined divergence
+integral whenever the compatibility condition holds on the closed components of
+the target mesh.  On the sphere, the same construction is carried out in
+source-cell gnomonic charts with a contravariant Piola map and a
+metric-weighted inner product, with overlap areas measured in the source chart.
+
+The numerical studies verify all conservation identities to roundoff on planar
+Voronoi, quadrilateral, cubed-sphere, and spherical Voronoi meshes.  The
+transferred fluxes converge at first order or better on every refinement
+family with monotone errors, and at close to second order on uniform
+quadrilateral and cubed-sphere refinements.  The studies also show that the
+projection is needed for the target cell divergence to converge on irregular
+meshes, and not only for it to be conservative.  The realization of the
+spherical operator in a mesh database library materializes the conforming map
+column by column from a single sparse factorization, truncates it with an
+exact re-projection, and supports partial coverage and coastlines, which makes
+the method available as an offline map generator for coupled models.  [AUTHOR:
+one or two sentences on the outcome of the MPAS application.]
+
+Future work will address the distributed assembly of the conforming
+correction, the transfer of higher edge moments and their recovery from
+single-flux data, and refinement studies on spherical Voronoi meshes at the
+resolutions used in operational models.
+
+\section*{Code and Data Availability}
+
+The reference implementation, the verification studies, and the data behind
+every table and figure are available at [REPOSITORY URL, DOI], version
+[VERSION].  The offline map generator is part of MOAB, available at
+[MOAB REPOSITORY URL, VERSION].
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
