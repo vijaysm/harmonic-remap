@@ -181,7 +181,7 @@ The output on a target edge or on an overlap boundary edge is another signed
 integral of the reconstructed field.  Conservative interpolation is judged by
 exact agreement of integrated fluxes on source--target intersections, not by
 pointwise vector agreement.  Note that a geometric edge shared by two cells
-carries two directed fluxes of opposite sign; the identification of these two
+carries two directed fluxes of opposite sign.  The identification of these two
 values with a single unique edge flux is deferred to the target-skeleton
 projection of Sect.~\ref{sec:hdiv-projection}.
 
@@ -327,7 +327,7 @@ and each clipped target-edge segment \(\gamma\) defines a row functional
 \end{equation}
 where rows of \(P\) are directed target-cell edges and columns are directed
 source-cell edges.  This directed convention is important since the
-orientation of a normal flux is cell-local; a shared undirected mesh edge
+orientation of a normal flux is cell-local, whereas a shared undirected mesh edge
 requires a separate orientation map before edge degrees of freedom are
 collapsed.
 
@@ -465,7 +465,7 @@ V_{ii} \leftarrow V_{ii} + 1.0 \times 10^2 |K| \quad \text{for } i \ge 4 ,
 \label{eq:tikhonov}
 \end{equation}
 where \(|K|\) is the polygon area.  Note that the penalty does not enter the
-conservation argument; it is a conditioning safeguard for the higher modes
+conservation argument, and it acts as a conditioning safeguard for the higher modes
 only.
 
 \subsection{Target-Cell Closure of the Raw Nonmatching Transfer}
@@ -552,7 +552,7 @@ smooth-field, shape-regular refinement, adjacent source reconstructions become
 more consistent approximations of the same continuum normal trace, and hence we
 expect the source-interface jump term, the balance residual
 \(r_t^{\mathrm{raw}}\), and the size of the global correction of
-Sect.~\ref{sec:hdiv-projection} to decrease together; this expectation is
+Sect.~\ref{sec:hdiv-projection} to decrease together.  This expectation is
 examined numerically in Table~\ref{tab:hdiv-projection}.
 
 \subsection{Global \(H(\mathrm{div})\)-Conforming Target-Skeleton Projection}
@@ -560,7 +560,7 @@ examined numerically in Table~\ref{tab:hdiv-projection}.
 
 In order to remove the jump-induced closure defect without changing the local
 source reconstruction, a second, global stage is added on the \emph{target
-skeleton}.  The unknowns are no longer directed target-cell edges; instead, one
+skeleton}.  The unknowns are no longer directed target-cell edges.  Instead, one
 unique flux \(x_g\) is introduced for each geometric target edge \(g\) with a
 canonical orientation, and every directed target-cell edge \(e\) is related to
 the unique flux through a sign \(\sigma_e\in\{-1,+1\}\).
@@ -627,10 +627,10 @@ Let the target mesh be a two-dimensional manifold mesh with consistently
 oriented cells.  Then
 \begin{enumerate}[label=(\roman*)]
   \item \(H=B^TB\) is diagonal, with \(H_{gg}=1\) for a boundary edge and
-        \(H_{gg}=2\) for an interior edge;
+        \(H_{gg}=2\) for an interior edge,
   \item \(\ker A^T\) is spanned by the indicator vectors \(\mathbf{1}_C\) of
         the connected components \(C\) of the target cell-adjacency graph that
-        contain no boundary edge (closed components);
+        contain no boundary edge (closed components), and
   \item \(S=AH^{-1}A^T\) is a weighted graph Laplacian of the target
         cell-adjacency graph, augmented by positive diagonal terms on cells
         with boundary edges, and \(\ker S=\ker A^T\).
@@ -642,7 +642,7 @@ oriented cells.  Then
 and the copies occupy distinct rows, so \(B^TB\) is diagonal with the number of
 copies on the diagonal.  (ii) For an interior edge \(g\) shared by cells
 \(a\) and \(b\), consistent orientation gives \(A_{ag}=-A_{bg}\), so
-\((A^Ty)_g=\pm(y_a-y_b)\); for a boundary edge of cell \(a\),
+\((A^Ty)_g=\pm(y_a-y_b)\), while for a boundary edge of cell \(a\),
 \((A^Ty)_g=\pm y_a\).  Hence \(A^Ty=0\) forces \(y\) to be constant on each
 component and zero on components with a boundary edge.  (iii) Expanding
 \(S=\sum_g H_{gg}^{-1}A_{:,g}A_{:,g}^T\) gives \(\tfrac12(\mathbf{e}_a-\mathbf{e}_b)
@@ -660,15 +660,15 @@ solution is given by Eq.~\eqref{eq:hdiv_projection_schur} for any solution
 \(\lambda\) of the singular Schur system, and it satisfies:
 \begin{enumerate}[label=(\roman*)]
   \item \(Ax^\star=b\), that is, every target cell closes on its
-        source-determined divergence integral;
+        source-determined divergence integral,
   \item \(u^{\mathrm{conf}}=Bx^\star\) is single valued on the target
-        skeleton, so that \(J_g=0\) on every interior edge;
+        skeleton, so that \(J_g=0\) on every interior edge, and
   \item \(x^\star\) depends linearly on \((u^{\mathrm{raw}},b)\), and hence on
         the source fluxes \(U_s\).
 \end{enumerate}
 If, additionally, the target cells covered by the source tile every source
 cell, then \(\sum_t (Ax^\star)_t = \sum_{K_s}\sum_{f\subset\partial K_s} U_f\),
-so that the global integral of the divergence is preserved; on a closed
+so that the global integral of the divergence is preserved.  On a closed
 source mesh both sides vanish and the compatibility condition holds.
 \end{theorem}
 
@@ -707,7 +707,7 @@ Theorem~\ref{thm:hdiv-projection} establishes that the output
 in the discrete lowest-order \(H(\mathrm{div})\) sense: every geometric target
 edge carries a single flux, and every target cell satisfies its divergence
 constraint exactly.  It is important to note that the projection does not
-construct a conforming vector field in the target-cell interiors; it acts on
+construct a conforming vector field in the target-cell interiors, and it acts on
 the skeleton degrees of freedom only.  The singular Schur system
 \eqref{eq:hdiv_projection_schur} can be solved either with a dense
 rank-revealing factorization, which returns the minimum-norm multiplier, or with
@@ -804,7 +804,7 @@ over interior source edges \(e_s\) shared by source cells \(a\) and \(b\), where
 \(\mathbf{v}_a,\mathbf{v}_b\) are the two reconstructions.  This quantity
 measures the discontinuity that the projection absorbs into a single per-edge
 degree of freedom, and for a smooth field reconstructed at order \(p\) it is
-expected to decay with the reconstruction error; the observed rates are
+expected to decay with the reconstruction error.  The observed rates are
 reported in Sect.~\ref{sec:results-coupled-conforming}.
 
 \subsection{Higher-Order Polygonal \(H(\mathrm{div})\)-Style Split Moments}
@@ -880,7 +880,7 @@ are generally not represented exactly by one finite-dimensional local polynomial
 on every polygon.  Hence, the local solve separates the moment rows into:
 \begin{enumerate}
   \item hard rows \(A_0 \alpha = m_0\), consisting of the zeroth edge moments
-        \(\mu_{e,0}\) on every source edge; and
+        \(\mu_{e,0}\) on every source edge, and
   \item soft rows \(A_+ \alpha \approx m_+\), consisting of the higher edge
         moments \(\mu_{e,m}\) for \(m\ge 1\) and the optional cell vector
         moments.
@@ -968,7 +968,7 @@ listed as Algorithms~\ref{alg:source-reconstruction}--\ref{alg:high-order-transf
 \STATE Orient \(K\) counter-clockwise in its local chart
 \STATE Construct local edge coordinates and outward normals
 \IF{spherical mode}
-  \STATE Build source-cell gnomonic frame; project great-circle vertices
+  \STATE Build source-cell gnomonic frame and project great-circle vertices
 \ENDIF
 \STATE \(d \leftarrow \sum_f U_f / |K|\) \hfill\COMMENT{Eq.~\eqref{eq:divergence}}
 \STATE Assemble Gram matrix \(V_{ij} = \int_K \nabla H_i \cdot \nabla H_j \, dA\) \hfill\COMMENT{Eq.~\eqref{eq:gram}}
@@ -1010,9 +1010,9 @@ listed as Algorithms~\ref{alg:source-reconstruction}--\ref{alg:high-order-transf
 \REQUIRE Source/target cells as great-circle polygons on \(S^2\)
 \ENSURE  Directed target-edge fluxes in source-cell gnomonic charts
 \FOR{each source cell \(K_s\)}
-  \STATE Normalize vertices; construct gnomonic frame \(\{\mathbf{e}_1,\mathbf{e}_2,\mathbf{c}\}\)
+  \STATE Normalize vertices and construct gnomonic frame \(\{\mathbf{e}_1,\mathbf{e}_2,\mathbf{c}\}\)
   \STATE Project great-circle polygon into chart \hfill\COMMENT{Eq.~\eqref{eq:gnomonic}}
-  \STATE Express source edge fluxes in the chart; fluxes are invariant under Eq.~\eqref{eq:piola_lift}
+  \STATE Express source edge fluxes in the chart, which leaves fluxes invariant under Eq.~\eqref{eq:piola_lift}
   \STATE Reconstruct chart coefficients via Algorithm~\ref{alg:source-reconstruction}
 \ENDFOR
 \FOR{each directed target great-circle edge \(e_t\)}
@@ -1032,12 +1032,12 @@ listed as Algorithms~\ref{alg:source-reconstruction}--\ref{alg:high-order-transf
 \begin{algorithmic}[1]
 \REQUIRE Raw directed target-edge transfer \(u^{\mathrm{raw}}\) from Algorithm~\ref{alg:edge-transfer} or~\ref{alg:spherical-transfer}
 \ENSURE  Conforming target-edge fluxes \(u^{\mathrm{conf}}\) with exact cell divergence
-\STATE Collapse directed target edges to unique geometric edges; assign canonical orientations \(\sigma_e \in \{-1,+1\}\)
+\STATE Collapse directed target edges to unique geometric edges and assign canonical orientations \(\sigma_e \in \{-1,+1\}\)
 \STATE Form directed-edge map \(B\), cell-edge incidence \(A\), diagonal \(H = B^T B\)
 \STATE Assemble divergence RHS: \(b_t = \sum_K d_K |K_t \cap K|\) \hfill\COMMENT{Eq.~\eqref{eq:target_divergence_rhs}}
 \STATE Restore compatibility of \(b\) on closed components \hfill\COMMENT{Remark~\ref{rem:compatibility}}
 \STATE Solve via Schur complement: \(A H^{-1} A^T \lambda = A H^{-1} g - b\) \hfill\COMMENT{Eq.~\eqref{eq:hdiv_projection_schur}}
-\STATE \(x \leftarrow H^{-1}(g - A^T \lambda)\); \quad \(u^{\mathrm{conf}} \leftarrow Bx\)
+\STATE \(x \leftarrow H^{-1}(g - A^T \lambda)\), \quad \(u^{\mathrm{conf}} \leftarrow Bx\)
 \STATE Check \(\|Ax - b\|_\infty \le 5\times10^{-13}\)
 \end{algorithmic}
 \end{algorithm}
@@ -1046,7 +1046,7 @@ listed as Algorithms~\ref{alg:source-reconstruction}--\ref{alg:high-order-transf
 \caption{High-Order Projected Edge-Moment Transfer}
 \label{alg:high-order-transfer}
 \begin{algorithmic}[1]
-\REQUIRE Source cells with edge moments \(\mu_{e,m}\) for \(m = 0,\ldots,p\); optional cell moments \(\mathbf{c}_{ab}\)
+\REQUIRE Source cells with edge moments \(\mu_{e,m}\) for \(m = 0,\ldots,p\), and optional cell moments \(\mathbf{c}_{ab}\)
 \ENSURE  Transferred target-edge moments with exact zeroth-moment conservation
 \FOR{each source cell \(K\)}
   \STATE Build scaled split basis \(\{\boldsymbol{\phi}^{\mathrm{div}}, \boldsymbol{\phi}^{\mathrm{harm}}, \boldsymbol{\phi}^{\mathrm{bub}}\}\) \hfill\COMMENT{Eq.~\eqref{eq:split-moment-field}}
@@ -1054,7 +1054,7 @@ listed as Algorithms~\ref{alg:source-reconstruction}--\ref{alg:high-order-transf
   \STATE Solve constrained LS: \(\min \tfrac{1}{2}\|W(A_+\alpha - m_+)\|^2 + \tfrac{\lambda}{2}\alpha^T G \alpha\) s.t.\ \(A_0 \alpha = m_0\) \hfill\COMMENT{Eq.~\eqref{eq:projected-moment-problem}}
 \ENDFOR
 \FOR{each directed target edge \(e_t\)}
-  \STATE Clip against source cells; integrate reconstructed moments on subsegments
+  \STATE Clip against source cells and integrate reconstructed moments on subsegments
 \ENDFOR
 \STATE Check zeroth-moment conservation at \(5\times10^{-13}\)
 \end{algorithmic}
@@ -1087,8 +1087,8 @@ count \(\bar n_s\).  In the reference realization used for the planar and
 patch-scale spherical studies, candidate source cells are instead located by a
 radius query on a \(k\)-d tree of source-cell centroids, which is expected to
 reduce the number of clipped pairs per target edge to \(O(1)\) on
-shape-regular meshes;
-in the mesh-database realization of Sect.~\ref{sec:materialization}, an
+shape-regular meshes.
+In the mesh-database realization of Sect.~\ref{sec:materialization}, an
 advancing-front intersection supplies the target-edge subsegments and the cell
 overlaps directly.  The number of nonzeros of \(P\) in
 Eq.~\eqref{eq:sparse_projection} is proportional to the number of source-edge
@@ -1141,7 +1141,7 @@ scale, the lowest-order spherical method has been integrated into MOAB
 \cite{Tautges2004} alongside its TempestRemap-based remapping workflow
 \cite{UllrichTaylor2015,UllrichDevendranJohansen2016}, and the resulting map is
 exposed through the offline map generation tool of that workflow.  This
-section describes the formulation of that realization; it introduces no new
+section describes the formulation of that realization.  It introduces no new
 approximation, but it fixes several choices that the derivation in
 Sect.~\ref{sec:method} leaves open.
 
@@ -1224,7 +1224,7 @@ lossless map at every tested cubed-sphere resolution
 \paragraph{Partial coverage and coastlines.}
 When the source covers only part of the target, every target edge records its
 covered length fraction, and only the target cells that are completely covered
-carry a divergence constraint; the remaining edges receive the raw transfer
+carry a divergence constraint, and the remaining edges receive the raw transfer
 without correction.  When the source boundary is a physical no-flux boundary,
 such as a coastline in an ocean model, the source rim fluxes vanish by
 assumption, and every target cell with at least one covered edge can be
@@ -1242,7 +1242,7 @@ truncation and conservation diagnostics.  A built-in verification mode tags the
 source edges with the exact geodesic flux of an analytical tangential field and
 compares the mapped target fluxes with an independently computed exact flux,
 without reusing the gnomonic-chart machinery under test.  It is important to
-note that the current realization generates the map on a single process; the
+note that the current realization generates the map on a single process, and the
 distributed assembly of the conforming correction is future work
 (Sect.~\ref{sec:conclusions}).
 
@@ -1265,7 +1265,7 @@ refinement levels.
 
 Figure~\ref{fig:voronoi-patch} shows the nonmatching polygonal test geometry:
 two bounded Voronoi meshes with different seeds.  The source mesh has 9 cells
-including pentagons and hexagons; the target has 14 cells with similar mixed
+including pentagons and hexagons, and the target has 14 cells with similar mixed
 topology.  Using Algorithm~\ref{alg:source-reconstruction} for reconstruction
 and Algorithm~\ref{alg:edge-transfer} for transfer, the source-target clipping
 produces 36 nonempty overlaps, including 23 n-gon to n-gon pairs.  Every
@@ -1288,7 +1288,7 @@ also passes conservation to \(4.44\times10^{-16}\).
     \includegraphics[width=\linewidth]{voronoi_overlap_detail.pdf}
   \end{minipage}
   \caption{Left: nonmatching bounded Voronoi patch.  Blue polygons are source
-  cells and dashed orange polygons are target cells; numbers mark source cells
+  cells and dashed orange polygons are target cells.  Numbers mark source cells
   with \(n>4\) sides.  Right: selected n-gon to n-gon overlaps.  The
   conservative diagnostic integrates the reconstructed source field around each
   intersection boundary (green) and compares it with \(d_s|O|\).}
@@ -1353,7 +1353,7 @@ validated on the same planar Voronoi-to-Voronoi family that exposes the raw
 target-cell closure defect most clearly.  Two manufactured fields were used:
 \begin{enumerate}
   \item the exact linear field \(\mathbf{u}(x,y)=(x,y)\), for which the source
-        reconstruction and target-cell divergence right-hand side are exact; and
+        reconstruction and target-cell divergence right-hand side are exact, and
   \item the smooth divergence-free field
         \(\mathbf{u}(x,y)=(\sin(\pi x)\cos(\pi y),-\cos(\pi x)\sin(\pi y))\),
         for which the raw nonmatching transfer is not globally conforming on
@@ -1497,7 +1497,7 @@ The \(p=1\) reconstruction recovers the cell-averaged divergence pattern
 qualitatively but has a maximum error of \(O(1)\), while the \(p=3\)
 reconstruction reduces the maximum error to \(O(10^{-3})\).
 Figure~\ref{fig:order-compare-voronoi} shows the same field on a
-\(64\to100\)-cell Voronoi-to-Voronoi transfer; the \(p=3\) error drops from
+\(64\to100\)-cell Voronoi-to-Voronoi transfer, where the \(p=3\) error drops from
 \(O(1)\) to \(O(10^{-1})\) on the irregular mesh.
 
 \begin{figure}[htbp]
@@ -1554,7 +1554,7 @@ basis \(\{\Phi_{e,k}^{\mathrm{ref}}\}\) is constructed analytically so that:
 \]
 i.e.\ the constraint matrix on the reference element is the identity.  Each
 physical cell defines a bilinear reference map \(F:[-1,1]^2\to K\) from its four
-vertices; the contravariant Piola transform
+vertices, and the contravariant Piola transform
 \(\Phi^{\mathrm{phys}}(x) = J(F^{-1}(x))\,\Phi^{\mathrm{ref}}(F^{-1}(x))/\det J\)
 maps the reference basis to the physical cell.
 
@@ -1599,8 +1599,8 @@ Voronoi (\(n=40\), 16\,002 cells) &
 Here \(p=0\) is the level-2 mimetic reconstruction from one flux per edge,
 \(p=1{,}2\) use 2 or 3 Legendre moments per edge with patch-recovery cell moments
 and VEM elliptic projection on the backward leg.
-For CS, \(p=2\) improves over \(p=0\) by \(\approx 6.9\times\);
-on Voronoi, by \(\approx 4.4\times\).  Both improvements are driven by the
+For CS, \(p=2\) improves over \(p=0\) by \(\approx 6.9\times\),
+and on Voronoi by \(\approx 4.4\times\).  Both improvements are driven by the
 multi-ring elevated (\(q=p+1\)) patch-recovery fitting, which captures
 within-edge curvature invisible to~\(\mu_0\).
 On the Voronoi intermediate mesh, the \(p=1\) transfer remains stable
@@ -1767,16 +1767,16 @@ synthesized by the patch-recovery least-squares step described in
 Sect.~\ref{sec:vem-patch-recovery}.  Hence, a practical round-trip variant
 exercises the complete single-flux pipeline:
 \begin{enumerate}
-  \item set \(\mu_0\) on every source edge from the analytical field;
+  \item set \(\mu_0\) on every source edge from the analytical field,
   \item run patch-recovery to synthesize \(\mu_1,\ldots,\mu_p\) on every source
-        edge and the cell vector moments;
-  \item VEM-reconstruct each source cell;
+        edge and the cell vector moments,
+  \item VEM-reconstruct each source cell,
   \item forward-transfer to the intermediate mesh, which produces a full
         moment vector \(\{\mu_0,\ldots,\mu_p\}\) on every intermediate edge by
-        construction of the transfer operator;
+        construction of the transfer operator,
   \item VEM-reconstruct each intermediate cell from the transferred moments
         (no second patch recovery is required, since the transfer already
-        produced the high-order moments);
+        produced the high-order moments), and
   \item backward-transfer to the source mesh and measure the round-trip
         L\(\infty\) cell-divergence error against the analytical reference.
 \end{enumerate}
@@ -1831,7 +1831,7 @@ already lies in the local polynomial space.  Two nonmatching refinement
 families were used:
 \begin{enumerate}
   \item quad-to-quad meshes with \((4\to5)\), \((8\to9)\), and \((16\to17)\)
-        source-target resolutions; and
+        source-target resolutions, and
   \item Voronoi-to-Voronoi meshes with
         \((49\to64)\), \((100\to121)\), and \((196\to225)\) deterministic
         Halton seed counts.
@@ -1849,7 +1849,7 @@ directed target-edge flux error curves.  On quadrilateral meshes, the observed
 average rates are \(2.26\), \(3.39\), and \(4.46\) for \(p=1,2,3\).  On the
 Voronoi sequence, the observed average rates are \(1.89\), \(2.77\), and
 \(3.34\), with consecutive-level rates of \(2.19/1.60\), \(3.22/2.31\), and
-\(2.75/3.93\); the irregular, non-nested Voronoi refinement hence produces
+\(2.75/3.93\).  The irregular, non-nested Voronoi refinement hence produces
 non-monotone rates, and the averages should be read as indicative.  The
 important point is that the harmonic baseline and the split-moment enrichments
 show systematic order separation, since enriching the edge moments and the
@@ -1858,7 +1858,7 @@ unstructured polygon patches.
 % [AUTHOR: the p=1 line here is labeled the harmonic lowest-order remap, while
 % the round-trip study labels the level-2 flux-only reconstruction p=0. Confirm
 % whether p=1 in this study is mathematically identical to the level-2 P0
-% reconstruction; its quad rate of 2.26 exceeds the first-order rates of the
+% reconstruction, since its quad rate of 2.26 exceeds the first-order rates of the
 % planar P0 report.]
 
 \begin{figure}[t]
@@ -1964,10 +1964,10 @@ for \(p=1\) and \(p=2\) decrease between the two halvings (\(1.86/1.63\) and
 of these cases.
 
 The cubed-sphere \(p=3\) rate of \(4.57\) relies on the degree-elevated basis
-of Sect.~\ref{sec:split-moment}; without the elevation, the \(O(h^3)\)
+of Sect.~\ref{sec:split-moment}.  Without the elevation, the \(O(h^3)\)
 Piola-rational approximation error limited the rate to approximately \(1.8\).
 % [AUTHOR: the non-elevated p=3 run (rate ~1.8) is not in the accompanying data
-% set; add it or cite where it is reported.]
+% set. Add it or cite where it is reported.]
 The fine-pair rate of \(5.52\) exceeds the nominal order \(p+1=4\) and is
 likely pre-asymptotic, so it should not be read as an asymptotic order.  These
 results indicate that the higher-order split basis, the intrinsic great-circle
@@ -2057,16 +2057,16 @@ the target-cell divergence residual at roundoff.
   Planar low-order transfer &
   Constant patch, rectangular overlay, Voronoi n-gon overlay, and global
   target-edge \(H(\mathrm{div})\) projection tests verify overlap conservation,
-  directed edge transfer, sparse-operator application, and target-cell closure;
-  representative residuals are \(O(10^{-16})\). \\
+  directed edge transfer, sparse-operator application, and target-cell closure, with
+  representative residuals of \(O(10^{-16})\). \\
   Planar high-order transfer &
   Quad-to-quad and Voronoi-to-Voronoi refinements for \(p=1,2,3\) preserve the
-  zeroth edge moment at roundoff and show order-separated edge-flux convergence;
+  zeroth edge moment at roundoff and show order-separated edge-flux convergence, and
   the strongest quad rate is \(4.46\). \\
   Spherical transfer &
   Cubed-sphere and deterministic spherical Voronoi-patch tests verify
   gnomonic/Piola edge transfer, sparse/direct agreement, and conforming
-  target-cell closure; high-order spherical cases keep conforming residuals at
+  target-cell closure.  High-order spherical cases keep conforming residuals at
   \(O(10^{-16})\). \\
   VEM and patch recovery &
   Exact-DOF VEM gives rates \(2.00/3.00/4.00\) on quads and
@@ -2087,7 +2087,7 @@ the target-cell divergence residual at roundoff.
 The Piola-consistent RT reconstruction (Sect.~\ref{sec:roundtrip}) resolves
 the conditioning problem on quadrilateral cells by using the correct
 \(\mathrm{RT}_p\) basis on a reference element.  However, it is restricted to
-quadrilaterals; non-quad cells (pentagons, hexagons, arbitrary Voronoi cells)
+quadrilaterals, and non-quad cells (pentagons, hexagons, arbitrary Voronoi cells)
 still use the \([\mathbb{P}_p]^2\) split basis, which suffers from the same
 Piola degradation at \(p\ge2\) on distorted cells.
 
@@ -2176,10 +2176,10 @@ complementary directions:
 \begin{itemize}
   \item \textbf{Piola RT}: uses the geometrically correct basis (RT\(_p\) on
     reference squares) with \(\kappa=1\), but is restricted to quadrilateral
-    cells;
+    cells,
   \item \textbf{VEM projection}: uses a topology-independent decomposed basis
     with well-conditioned mass matrix, applicable to arbitrary polygons
-    including quads, triangles, pentagons, and hexagons;
+    including quads, triangles, pentagons, and hexagons, and
   \item \textbf{Patch recovery + VEM}: additionally bootstraps missing
     high-order DOFs from single-flux data, enabling higher-order transfer
     without upstream high-order discretization.
@@ -2255,7 +2255,7 @@ chart-area DOFs.  The present formulation hence evaluates
 \(h\) at the cell centroid and factors it out, which reduces the
 rotational RHS to a closed combination of the available chart-area
 cell moments.  This centroid-Hodge approximation is \(O(h^2)\)
-accurate in the rotational subspace, regardless of \(p\); the
+accurate in the rotational subspace, regardless of \(p\), while the
 gradient subspace is unaffected.
 
 \paragraph{Regression and observed convergence.}
@@ -2349,7 +2349,7 @@ the divergence-free part acquires a divergence of approximately
 
 % [AUTHOR: add the production-scale offline maps (mesh pairs, cell and edge
 % counts, entries per column, Schur factor size, generation time, machine) that
-% motivated this section; none of these are verifiable from the repositories.]
+% motivated this section. None of these are verifiable from the repositories.]
 [RESULT: production-scale offline maps generated with the realization].
 
 \subsection{Discussion}
@@ -2390,7 +2390,7 @@ spherical production-style pipeline improves the error constants, but the
 observed cell-divergence metric is limited to \(O(h)\) by the straight-line
 clipping of non-great-circle RLL boundaries.  Hence, the round-trip
 degradation of the \([\mathbb{P}_p]^2\) backward reconstruction at \(p=2\) is
-not a defect of the patch-recovery synthesis; it arises from the conditioning
+not a defect of the patch-recovery synthesis, and it arises from the conditioning
 of the backward reconstruction and from the clipping geometry, which are
 addressed by the VEM and Piola-consistent reconstructions and isolated by the
 forward-only diagnostic.
@@ -2406,10 +2406,10 @@ correctness check.
 
 On the sphere, the degree-elevated basis for \(p\ge3\) resolves the
 \(O(h^3)\) error floor caused by the Piola rational approximation.  Without
-elevation, the cubed-sphere \(p=3\) rate was~\(\sim1.8\); with elevation it
+elevation, the cubed-sphere \(p=3\) rate was~\(\sim1.8\), and with elevation it
 reaches~4.57 (fine-pair rate~5.52).
 % [AUTHOR: the previous draft cited a scalar piecewise-constant control
-% experiment that is not described anywhere in the manuscript; add it or leave
+% experiment that is not described anywhere in the manuscript. Add it or leave
 % this statement out.]
 
 The Hodge-weighted spherical lift of the VEM path
@@ -2422,8 +2422,8 @@ roundoff.  At \(p\ge2\), an \(O(h^2)\) centroid-Hodge approximation in
 the rotational projection RHS dominates and the SplitBasis path
 remains the recommended choice.  The two routes to closing this
 rotational-subspace gap, Hodge-component cell-moment degrees of freedom or
-split-moment degree elevation, are discussed in Sect.~\ref{sec:conclusions};
-both retain the conservation property.
+split-moment degree elevation, are discussed in Sect.~\ref{sec:conclusions},
+and both retain the conservation property.
 
 The mesh-database realization of Sect.~\ref{sec:materialization} reproduces
 the lowest-order spherical results of the reference realization on the
@@ -2506,7 +2506,7 @@ Sect.~\ref{sec:oh-limit}, where straight-line clipping of non-great-circle
 latitude boundaries in gnomonic charts restricts the round-trip
 cell-divergence error to \(O(h)\).  Two remedies are available.  In the first,
 each latitude edge is subdivided before projection until the sagitta of every
-sub-chord is below a prescribed tolerance; since the sagitta scales as
+sub-chord is below a prescribed tolerance.  Since the sagitta scales as
 \(\delta \sim \kappa h_{\mathrm{sub}}^2\), choosing
 \(h_{\mathrm{sub}} \sim h^{(p+2)/2}\) reduces the geometric cell-divergence error
 to \(O(h^{p+1})\), at the cost of approximately \(O(h^{-1/2})\) additional
@@ -2535,7 +2535,7 @@ The spherical VEM lift can be completed to optimal order at every \(p\) either
 by introducing Hodge-component cell-moment degrees of freedom,
 \(c_{xx}^{(\alpha)}=\int_{\hat K}\hat u_x x^a y^b h_{xx}\,d\xi\,d\eta\) and its
 analogues \(c_{xy}\) and \(c_{yy}\), or by adopting the degree-elevation rule of
-the split-moment basis; both retain the conservation property.  Additionally,
+the split-moment basis, and both retain the conservation property.  Additionally,
 generalized Whitney-form bases built from Wachspress, mean-value, or harmonic
 coordinates \cite{GilletteRandBajaj2016} provide the mathematically appropriate
 route to revisit barycentric constructions, with the same acceptance criteria
@@ -2591,7 +2591,7 @@ edge.
 \begin{proof}
 The divergence \(\nabla\cdot\mathbf{v}_W = \sum_i \mathbf{c}_i\cdot\nabla\lambda_i\)
 would be constant for every \(\mathbf{c}_i\) only if each \(\lambda_i\) were
-affine.  Wachspress coordinates are affine only on simplices; for general \(n>3\)
+affine.  Wachspress coordinates are affine only on simplices, and for general \(n>3\)
 polygons they are rational and non-affine
 \cite{Wachspress1975,FloaterHormannKos2006}.  On an edge \(e=[x_j,x_{j+1}]\),
 the normal trace

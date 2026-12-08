@@ -15,7 +15,7 @@ moments up to degree $k$ and interior moments of the vector field
 elements \cite{Nedelec1980,nedelec1986} generalize these to three dimensions.
 On quadrilaterals, the Piola transform $\hat{\mathbf{v}} \mapsto
 (J\hat{\mathbf{v}})/|\det J|$ maps $H(\mathrm{div})$ functions from a
-reference square to the physical element; Boffi and Gastaldi
+reference square to the physical element, and Boffi and Gastaldi
 \cite{boffi2002remarks} showed that maintaining approximation order on
 distorted quadrilaterals requires the full $\mathbb{Q}_k$ space in the
 Piola-transformed formulation.
@@ -163,7 +163,7 @@ second-order conservative remapping weights for spherical climate grids.
 Ullrich and Taylor \cite{UllrichTaylor2015} and Ullrich, Devendran, and
 Johansen \cite{UllrichDevendranJohansen2016} developed arbitrary-order
 conservative and consistent linear maps, implemented in TempestRemap.  Those
-methods transfer scalar cell averages; the present method transfers directed
+methods transfer scalar cell averages, whereas the present method transfers directed
 edge fluxes, which is an $H(\mathrm{div})$-type transfer problem.  Note that
 the overlap geometry and the sparse-operator infrastructure of these tools are
 directly reusable for edge-flux transfer, which is the basis of the integration
