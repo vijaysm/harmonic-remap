@@ -56,8 +56,10 @@ operator preserves overlap, target-cell, and global conservation, and we verify
 these properties to roundoff together with the convergence of the transferred
 fluxes on structured and Voronoi meshes in both geometries.  The spherical
 operator is realized in a mesh database library as an offline map generator,
-which provides a foundation for coupling compatible ocean and atmosphere
-components that require edge-flux data.
+with a sparsification that preserves exact closure and with constraints for
+meshes bounded by different coastlines, which provides a foundation for
+coupling compatible ocean and atmosphere components that require edge-flux
+data.
 \end{abstract}
 
 \noindent\textbf{Keywords:} conservative remapping, edge fluxes, mimetic
@@ -131,7 +133,11 @@ datABase (MOAB) \cite{Tautges2004}, where the conforming map is materialized
 column by column from a sparse factorization of the target-cell Schur
 complement and is exposed as an offline map generator alongside the
 TempestRemap-based remapping workflow
-\cite{UllrichTaylor2015,UllrichDevendranJohansen2016}.  Finally, we verify the
+\cite{UllrichTaylor2015,UllrichDevendranJohansen2016}.  We show that the map
+can be sparsified by truncation followed by a local re-projection that
+preserves exact closure for arbitrary source data, and we extend the
+constraints to meshes that cover different parts of the sphere, including
+ocean meshes bounded by different polygonal coastlines.  Finally, we verify the
 conservation properties to roundoff and report the convergence of the
 transferred fluxes on structured quadrilateral, planar Voronoi, cubed-sphere,
 and spherical Voronoi meshes, and we apply the method to [AUTHOR: one-sentence
@@ -143,8 +149,9 @@ Sect.~\ref{sec:reconstruction} defines the edge-flux data and the local
 reconstruction, Sect.~\ref{sec:transfer} presents the nonmatching transfer,
 and Sect.~\ref{sec:projection} presents the target-skeleton projection.
 Sect.~\ref{sec:spherical} extends the method to the sphere, and
-Sect.~\ref{sec:materialization} describes the materialization of the operator
-and its use for offline map generation.  Sect.~\ref{sec:results} presents the
+Sect.~\ref{sec:materialization} describes the materialization of the operator,
+its sparsification, its treatment of coastlines, and its use for offline map
+generation.  Sect.~\ref{sec:results} presents the
 numerical verification, Sect.~\ref{sec:application} presents the application
 to [AUTHOR: MPAS configuration], and Sect.~\ref{sec:discussion} discusses the
 results and the extension to higher order.  Sect.~\ref{sec:conclusions}
@@ -153,48 +160,138 @@ summarizes the findings.
 \section{Related Work}
 \label{sec:related}
 
-The classical \(H(\mathrm{div})\)-conforming finite elements are the
-Raviart--Thomas and Brezzi--Douglas--Marini families
-\cite{RaviartThomas1977,bdm1985}, whose lowest-order members carry one normal
-flux per edge \cite{BrezziFortin1991,BoffiBrezziFortin2013}.  On general
-polygonal cells, mimetic finite difference methods construct local inner
-products that reproduce the discrete divergence theorem and an exact discrete
-de Rham sequence
-\cite{brezzi2005family,lipnikov2014mimetic,LipnikovManziniShashkov2014}, and
-mixed virtual element methods recast this construction in a Galerkin framework
-with edge normal-trace moments as degrees of freedom
-\cite{veigaHdivVEM2016,BeiraoDaVeigaMixed2016,BrezziFalkMarini2014}.  The
-reconstruction of Perot and Chartrand \cite{PerotChartrand2021} belongs to
-this compatible polygonal family.  It recovers a local vector field from the
-edge fluxes of one cell through a constant-divergence term and harmonic
-gradients, and the use of harmonic polynomials follows the projection-based
-interpolants of Cockburn, Gopalakrishnan, and Guzm\'{a}n
-\cite{cockburnHarmonic2010}.
+\subsection{Compatible discretizations of \(H(\mathrm{div})\)}
 
-On the sphere, Thuburn and Cotter \cite{thuburn2012primal} and Ringler et al.\
-\cite{ringler2010unified} developed mimetic schemes on Voronoi and Delaunay
-meshes that store only the normal velocity on primal edges and compute the
-divergence exactly through the discrete divergence theorem.  The curved
-mimetic analysis of Lipnikov et al.\
-\cite{lipnikov2014curvilinear,lipnikovCurvedMFD2023} shows that the geometric
-approximation order controls the attainable accuracy on curved cells, which is
-the concern addressed here by exact gnomonic charts in which great circles are
-straight.
+The classical \(H(\mathrm{div})\)-conforming finite elements are the
+Raviart--Thomas family \cite{RaviartThomas1977} and the
+Brezzi--Douglas--Marini family \cite{bdm1985}, whose degrees of freedom are
+moments of the normal trace on the edges together with interior moments of the
+field, and whose lowest-order Raviart--Thomas member carries exactly one normal
+flux per edge \cite{BrezziFortin1991,BoffiBrezziFortin2013}.  N\'{e}d\'{e}lec's
+face elements generalize these spaces to three dimensions
+\cite{Nedelec1980,nedelec1986}.  On quadrilaterals, the spaces are defined on a
+reference square and mapped to the physical element by the contravariant Piola
+transformation, and the approximation properties of the mapped spaces depend
+on the geometry of the element \cite{boffi2002remarks}.  The structure common
+to these spaces is an exact discrete de Rham sequence with commuting
+interpolation operators, which finite element exterior calculus places in a
+unified framework \cite{ArnoldFalkWinther2006,arnold2018finite}.  The
+algebraic-topological view of Mattiussi \cite{Mattiussi1997} and the
+principles of mimetic discretization of Bochev and Hyman \cite{BochevHyman2006}
+identify the same property at the level of the degrees of freedom: once a
+field is represented by integrated fluxes on edges, the discrete divergence
+theorem holds exactly, independently of any reconstruction inside the cells.
+This observation underlies the present work, since the source fluxes already
+determine every cell divergence and the remaining task is to transfer them
+without destroying this property.
+
+\subsection{Polygonal and polytopal methods}
+
+Mimetic finite difference methods extend compatible discretizations to general
+polygonal and polyhedral cells by constructing local inner products that are
+exact on a consistency space and are completed by a stabilization term
+\cite{BrezziLipnikovSimoncini2005,LipnikovManziniShashkov2014,beiraoMFDhigh2014}.
+Higher-order mimetic schemes on unstructured polyhedral meshes have been
+developed for diffusion problems \cite{lipnikov2014curvilinear}.  The virtual
+element method recasts this construction in a Galerkin framework, in which the
+local basis functions are defined implicitly as solutions of local problems and
+are accessed only through computable projections
+\cite{BeiraoDaVeiga2013,veigaCurvedVEM2019,veiga3DVEM2017}.  Its mixed and
+\(H(\mathrm{div})\)-conforming variants use edge normal-trace moments, interior
+moments, and divergence moments as degrees of freedom
+\cite{BrezziFalkMarini2014,BeiraoDaVeigaMixed2016,BeiraoDaVeiga2016}.
+Hybrid high-order methods attach polynomial unknowns to cells and faces and
+lift them through a local reconstruction operator
+\cite{dipietroHHOdiv2017,dipietroHHO2015}, and they are closely related to
+hybridizable discontinuous Galerkin methods
+\cite{cockburnHDG2009,dipietroBridge2016}.  The discrete de Rham complex of Di
+Pietro, Droniou, and Rapetti provides a fully discrete polytopal counterpart of
+the de Rham sequence of arbitrary degree \cite{dipietroDDR2021}, and the
+gradient discretization method gives a common convergence framework for many
+of these schemes \cite{droniouGradSchemes2018}.
+
+These methods are discretizations of partial differential equations on a
+single mesh.  Each of them defines, explicitly or implicitly, a local
+reconstruction of a vector field from its degrees of freedom, and it is such a
+reconstruction that a transfer between two meshes requires.  The present work
+uses the lowest-order reconstruction for exactly this purpose and does not
+solve a partial differential equation on either mesh.
+
+\subsection{Reconstruction of vector fields from edge fluxes}
+
+Perot and Chartrand \cite{PerotChartrand2021} constructed a mimetic method for
+polygons in which the edge fluxes of one cell determine a local vector field
+with constant divergence and a harmonic gradient component.  The constant
+divergence is the property that makes the reconstruction suitable for
+conservative transfer, since the divergence integral over any subregion of the
+cell is then proportional to its area (Sect.~\ref{sec:transfer}).
+Generalized barycentric coordinates offer an alternative route to polygonal
+bases.  Wachspress coordinates \cite{Wachspress1975} and the wider family of
+mean-value, harmonic, natural-neighbor, and maximum-entropy coordinates
+\cite{FloaterHormannKos2006,WarrenSchaeferHiraniDesbrun2007,Sibson1981,HormannSukumar2008}
+yield conforming \(H^1\) polygonal elements \cite{SukumarTabarraei2004} with
+established interpolation estimates
+\cite{GilletteRandBajaj2012,RandGilletteBajaj2013}, and the generalized
+Whitney-form construction of Gillette, Rand, and Bajaj builds
+\(H(\mathrm{div})\) families from them \cite{GilletteRandBajaj2016}.  The
+divergence of these \(H(\mathrm{div})\) basis functions is constant only when
+the underlying coordinates are affine, that is, on triangles.  Hence, they do
+not satisfy the overlap identity of Proposition~\ref{prop:overlap} on general
+polygons without additional quadrature of the divergence over every clipped
+region.
+
+Higher-order reconstruction from cell or edge data on unstructured meshes is
+commonly obtained by least-squares fits over a patch of neighboring cells, as
+in the \(k\)-exact reconstructions of finite volume schemes
+\cite{BarthFrederickson1990,Barth1993} and the superconvergent patch recovery
+of Zienkiewicz and Zhu \cite{ZienkiewiczZhu1992a,ZienkiewiczZhu1992b}.  Such
+patch-based techniques are not needed for the lowest-order method of this
+paper, but they are the natural mechanism for synthesizing the higher edge
+moments discussed in Sect.~\ref{sec:discussion}.
+
+\subsection{Compatible discretizations on the sphere}
+
+Global atmosphere and ocean models increasingly use compatible discretizations
+on quasi-uniform spherical meshes.  Ringler et al.\ \cite{ringler2010unified}
+developed a C-grid scheme on arbitrarily structured spherical Voronoi meshes
+that stores the normal velocity on the primal edges and conserves energy and
+potential vorticity, and Thuburn and Cotter \cite{thuburn2012primal} developed
+a primal--dual mimetic finite element scheme on polygonal spherical meshes.
+In both, the divergence of the velocity is computed exactly from the edge
+fluxes, so that any edge data passed to such a model must close the cells of
+its mesh.  On curved cells, the geometric representation of the faces affects
+the attainable accuracy of mimetic methods \cite{lipnikovCurvedMFD2023}, and
+polytopal de Rham complexes have been extended to manifolds
+\cite{dipietroManifold2024}.  The present work avoids curved-cell geometry
+altogether, since in a gnomonic chart the great-circle edges of a spherical
+polygon are exactly straight.
+
+\subsection{Conservative remapping}
 
 Conservative remapping between nonmatching grids has a separate literature.
 Integral remapping for arbitrary Lagrangian--Eulerian methods goes back to
-Dukowicz and Kodis \cite{DukowiczKodis1987}.  Jones \cite{Jones1999} described
-first- and second-order conservative remapping weights for spherical climate
-grids, and Ullrich and Taylor \cite{UllrichTaylor2015} and Ullrich, Devendran,
-and Johansen \cite{UllrichDevendranJohansen2016} developed arbitrary-order
-conservative and consistent linear maps, implemented in TempestRemap.  These
-methods transfer scalar cell averages, whereas the present method transfers
-directed edge fluxes.  Note that their overlap geometry and sparse-map
-infrastructure are directly reusable for edge-flux transfer, which is the
-basis of the realization described in Sect.~\ref{sec:materialization}.  The
-geometric tools used here are standard, namely Voronoi diagrams
-\cite{Aurenhammer1991} and Sutherland--Hodgman clipping
+Dukowicz and Kodis \cite{DukowiczKodis1987}, who integrated the transferred
+quantity over the intersections of the old and new cells.  Jones
+\cite{Jones1999} described first- and second-order conservative remapping
+weights for grids in spherical coordinates, which became the standard offline
+map format in Earth system modeling.  Ullrich and Taylor
+\cite{UllrichTaylor2015} and Ullrich, Devendran, and Johansen
+\cite{UllrichDevendranJohansen2016} developed a theory of linear maps that are
+conservative and consistent to arbitrary order, implemented in TempestRemap,
+and the MOAB mesh database \cite{Tautges2004} provides the mesh data
+structures in which the realization of Sect.~\ref{sec:materialization} is
+built.  The
+geometric primitives are standard, namely Voronoi diagrams
+\cite{Aurenhammer1991} and Sutherland--Hodgman polygon clipping
 \cite{SutherlandHodgman1974}.
+
+These methods transfer scalar cell averages, and their conservation statement
+is the preservation of the integral of a scalar.  In contrast, the present
+method transfers directed edge fluxes, and its conservation statement is the
+preservation of the divergence integral on every overlap and every target cell.
+Note that the overlap geometry and the sparse-map infrastructure of the scalar
+tools are directly reusable for edge-flux transfer, which is the basis of the
+realization described in Sect.~\ref{sec:materialization}.
 % [AUTHOR: add a reference for the gnomonic cubed sphere (for example Sadourny
 % 1972 or Ronchi et al. 1996) and for MPAS-Ocean split-explicit time stepping.
 % Neither is in references.bib, and I could not verify bibliographic details
@@ -277,12 +374,25 @@ Eq.~\eqref{eq:divergence}.  The load vector is
   \label{eq:rhs}
 \end{equation}
 where \(\overline{H_i}_f\) and \(\overline{H_i}_K\) denote the means of
-\(H_i\) over edge \(f\) and over \(K\).  For any field \(\mathbf{u}\) whose
-normal trace is constant on every edge, Gauss' theorem shows that \(r_i\)
-equals \(\int_K\nabla H_i\cdot(\mathbf{u}-\frac{d_K}{2}\x)\,dA\).  Hence,
-Eq.~\eqref{eq:local-problem} is the energy-orthogonal projection of the
-divergence-free part of the field onto the harmonic gradients, restricted to
-the affine set of coefficient vectors that reproduce the edge fluxes.  Note
+\(H_i\) over edge \(f\) and over \(K\).  For a general field, Gauss' theorem
+gives
+\begin{equation}
+  \int_K\nabla H_i\cdot\mathbf{u}\,dA
+  = \sum_{f\subset\partial K}\int_f H_i\,\mathbf{u}\cdot\n_f\,ds
+    - \int_K H_i\,\nabla\cdot\mathbf{u}\,dA ,
+  \label{eq:gauss-moment}
+\end{equation}
+where both terms on the right require more information than one flux per edge.
+If the normal trace of \(\mathbf{u}\) is constant on every edge and its
+divergence is constant in \(K\), the first term equals
+\(\sum_f U_f\overline{H_i}_f\) and the second equals
+\(\sum_f U_f\overline{H_i}_K\), and hence \(r_i\) equals the Galerkin moment
+\(\int_K\nabla H_i\cdot(\mathbf{u}-\frac{d_K}{2}\x)\,dA\) exactly.  For other
+fields, \(r_i\) is the approximation of this moment that is computable from the
+edge fluxes alone.  Hence, Eq.~\eqref{eq:local-problem} is a computable
+energy-orthogonal projection of the divergence-free part of the field onto the
+harmonic gradients, restricted to the affine set of coefficient vectors that
+reproduce the edge fluxes.  Note
 that the feasible set has dimension \(2\lfloor N/2\rfloor-(N-1)\), which is
 zero for odd \(N\) and one for even \(N\), so that the energy selects at most
 one free coefficient combination.
@@ -329,10 +439,10 @@ source cell.
 
 \begin{proposition}[Exact recovery]
 \label{prop:recovery}
-Let \(\mathbf{u}=\frac{d}{2}\x+\mathbf{c}\) with constant \(d\in\R\) and
-\(\mathbf{c}\in\R^2\), and let its edge fluxes be given by
-Eq.~\eqref{eq:edge-flux}.  Then the reconstruction of Eq.~\eqref{eq:local-kkt}
-reproduces \(\mathbf{u}\) exactly in every cell.
+Let \(\mathbf{u}=\frac{d}{2}\x+\mathbf{c}\) on a planar cell \(K\), with
+constant \(d\in\R\) and \(\mathbf{c}\in\R^2\), and let its edge fluxes be given
+by Eq.~\eqref{eq:edge-flux}.  Then the reconstruction of
+Eq.~\eqref{eq:local-kkt} reproduces \(\mathbf{u}\) exactly in \(K\).
 \end{proposition}
 
 \begin{proof}
@@ -580,10 +690,14 @@ source edge appears twice with opposite signs, and the sum vanishes.
 \label{rem:compatibility}
 The overlap areas of a computed intersection tile each source cell only to
 the accuracy of the intersection, so that \(\sum_{t\in C}b_t\) is small but
-nonzero on a closed component.  The compatibility condition is restored by
-subtracting the component mean of \(b\), which is the orthogonal projection of
-\(b\) onto the range of \(S\), and the size of this correction is reported as
-a diagnostic.  The correction never alters an open component.
+nonzero on a closed component.  Two corrections restore the compatibility
+condition.  First, for every source cell whose overlap areas sum to its area
+within a small relative tolerance, the overlap areas are rescaled by their sum,
+so that the column of \(D\) that belongs to an interior source edge sums to
+zero up to summation roundoff.  Second, the component mean of \(b\) is
+subtracted on every closed component, which is the orthogonal projection of
+\(b\) onto the range of \(S\).  Both corrections are reported as diagnostics,
+and neither alters an open component.
 \end{remark}
 
 Theorem~\ref{thm:projection} establishes that the output is a conforming
@@ -591,12 +705,20 @@ target flux field in the lowest-order \(H(\mathrm{div})\) sense: every
 geometric target edge carries a single flux, and every target cell satisfies
 its divergence constraint exactly.  It is important to note that the
 projection acts on the skeleton degrees of freedom only and does not construct
-a vector field in the target-cell interiors.  The size of the correction
-\(x^\star-r\) is controlled by the raw closure defect \(Ar-b\), which by
-Proposition~\ref{prop:raw-balance} is the integrated source-interface jump.
-Hence, the correction decreases as adjacent source reconstructions approach a
-common normal trace under refinement, which is examined in
-Sect.~\ref{sec:results}.
+a vector field in the target-cell interiors.  By Eq.~\eqref{eq:schur}, the
+correction \(x^\star-r\) is the correction of least \(M\)-norm that satisfies
+\(A(x^\star-r)=b-Ar\), and its size is
+\begin{equation}
+  \|x^\star-r\|_M^2=(Ar-b)^TS^{+}(Ar-b) ,
+  \label{eq:correction-size}
+\end{equation}
+where \(\|y\|_M^2=y^TMy\) and \(S^{+}\) is the pseudoinverse of \(S\).  The
+correction hence vanishes if and only if the raw transfer already closes every
+target cell, and by Proposition~\ref{prop:raw-balance} its data are the
+integrated source-interface jumps.  Note that Eq.~\eqref{eq:correction-size}
+does not bound the correction uniformly in the mesh size, since the smallest
+nonzero eigenvalue of the graph Laplacian \(S\) decreases under refinement.
+Hence, the size of the correction is measured in Sect.~\ref{sec:results}.
 
 \section{Spherical Extension}
 \label{sec:spherical}
@@ -678,10 +800,25 @@ Eq.~\eqref{eq:target-rhs} be measured in the same chart, rather than as
 geodesic areas on \(S^2\), since the two measures differ at \(O(h^2)\) relative
 to the cell area, and the geodesic area would break the exactness of
 Proposition~\ref{prop:overlap} and the compatibility argument of
-Theorem~\ref{thm:projection}.  With this convention, Propositions
-\ref{prop:recovery}--\ref{prop:raw-balance} and Theorem~\ref{thm:projection}
-hold on the sphere with every planar quantity replaced by its chart
-counterpart.
+Theorem~\ref{thm:projection}.  With this convention,
+Propositions~\ref{prop:overlap} and~\ref{prop:raw-balance} and
+Theorem~\ref{thm:projection} hold on the sphere with every planar quantity
+replaced by its chart counterpart.  Note that the surface divergence of the
+lifted field is \(d_s/|J|\) rather than \(d_s\), so that the identities hold for
+integrals over chart regions and not pointwise on the surface.
+
+\begin{remark}[Exact recovery on the sphere]
+\label{rem:spherical-recovery}
+Proposition~\ref{prop:recovery} does not carry over to the metric-weighted
+reconstruction.  The load vector of Eq.~\eqref{eq:rhs} is computed in chart
+measure, whereas the Gram matrix is weighted by \(J^TJ/|J|\), so that a chart
+field of the form \(\frac{d}{2}\x+\mathbf{c}\) need not satisfy the
+stationarity condition of Eq.~\eqref{eq:local-kkt}.  For a cell with an odd
+number of edges the feasible set is a single point under
+Assumption~\ref{ass:local}, and recovery is exact regardless of the weight.
+For a cell with an even number of edges no such statement is made.  The conservation properties do
+not depend on this choice, since they follow from the flux constraints alone.
+\end{remark}
 
 \section{Operator Materialization and Offline Map Generation}
 \label{sec:materialization}
@@ -695,11 +832,14 @@ for scalar conservative remapping in Earth system models
 scale, the spherical method has been realized in MOAB \cite{Tautges2004}
 alongside its TempestRemap-based remapping workflow
 \cite{UllrichTaylor2015,UllrichDevendranJohansen2016}, and the map is exposed
-through the offline map generation tool of that workflow.  The realization
-introduces no new approximation, but it fixes the choices that the derivation
-above leaves open.
+through the offline map generation tool of that workflow.  This section
+describes the choices that the derivation above leaves open, together with two
+extensions that are needed in practice: sparsification of the map, and maps
+between meshes that cover different parts of the sphere, such as ocean meshes
+bounded by different coastlines.
 
-\paragraph{Unique edge degrees of freedom.}
+\subsection{Unique-edge assembly}
+
 The source and target fields are stored as one flux per geometric edge.  Each
 edge is oriented from its endpoint with the lower global identifier to the
 endpoint with the higher identifier, and every cell records the sign of each
@@ -708,9 +848,18 @@ is computed by an advancing-front algorithm, which supplies the cell overlaps
 and decomposes every target edge into subsegments.  Each subsegment is owned
 by exactly one source cell under the rule of Sect.~\ref{sec:transfer}, and the
 row of the raw map \(R\) of a target edge is the sum of its subsegment
-functionals, so that \(r=RU_s\) is assembled directly on unique edges.
+functionals, so that \(r=RU_s\) is assembled directly on unique edges.  Every
+target edge also records its covered length fraction \(\phi_g\in[0,1]\), the
+fraction of its length that lies inside the source domain.  A partly covered
+row integrates the source flux over the covered subsegments only and is not
+rescaled.  The overlap areas that define \(D\) in Eq.~\eqref{eq:target-rhs} are
+measured in the gnomonic chart of the source cell (Sect.~\ref{sec:spherical}),
+and they are normalized as described in Remark~\ref{rem:compatibility} for
+every source cell that the overlaps tile to a relative tolerance of
+\(10^{-10}\).
 
-\paragraph{Sparse Schur factorization.}
+\subsection{Sparse Schur factorization and column-wise materialization}
+
 The projection uses \(M=I\) in Eq.~\eqref{eq:projection}, so that
 \(S=AA^T\).  The Schur complement is factorized once with a sparse \(LDL^T\)
 decomposition and an approximate-minimum-degree ordering.  Following
@@ -721,48 +870,188 @@ component mean (Remark~\ref{rem:compatibility}), an open component is solved
 as is, and an inconsistently oriented pair of neighboring cells is reported as
 an error.  Every solve is accepted only if its backward error satisfies
 \(\|S\lambda-z\|_\infty\le10^{-10}(\|S\|_\infty\|\lambda\|_\infty+\|z\|_\infty)\),
-where \(z\) is the right-hand side of the solve.
-
-\paragraph{Column-wise materialization.}
-Column \(j\) of the conforming map follows from one Schur solve,
+where \(z\) is the right-hand side of the solve.  Column \(j\) of the
+conforming map then follows from one solve,
 \begin{equation}
   S\lambda_j = AR\mathbf{e}_j - D\mathbf{e}_j ,
   \qquad
   W_c\mathbf{e}_j = R\mathbf{e}_j - A^T\lambda_j ,
   \label{eq:column}
 \end{equation}
-where \(\mathbf{e}_j\) is the unit vector of source edge \(j\) and \(D\) is the
-matrix of Eq.~\eqref{eq:target-rhs}.  The columns are independent given the
-shared factorization, and they are computed concurrently with a result that
-does not depend on the number of threads.
+where \(\mathbf{e}_j\) is the unit vector of source edge \(j\).  The columns
+are independent given the shared factorization, and they are computed
+concurrently with a result that does not depend on the number of threads.
 
-\paragraph{Truncation with exact re-projection.}
+\begin{proposition}[Exactness of a materialized map]
+\label{prop:columnwise}
+Let \(W\) be any matrix whose columns satisfy \(AW\mathbf{e}_j=D\mathbf{e}_j\)
+for every source edge \(j\).  Then \(AWU_s=DU_s\) for every vector of source
+fluxes \(U_s\), that is, every constrained target cell closes on its
+source-determined divergence integral for arbitrary source data.
+\end{proposition}
+
+\begin{proof}
+\(AW-D\) vanishes on every unit vector, and hence on their span.
+\end{proof}
+
+Proposition~\ref{prop:columnwise} is elementary, but it is the property that
+makes column-wise modifications of the map safe: any change to a column that
+preserves its own divergence constraint preserves exact closure for all data.
+
+\subsection{Sparsification by truncation and exact re-projection}
+\label{sec:truncation}
+
 The lossless map is dense within each closed component in principle, since the
-Schur solve couples all of its cells.  A relative truncation tolerance \(\tau\)
-removes the entries of each column with \(|w_i|<\tau\max_k|w_k|\), while the
-edges of every target cell that carries a nonzero divergence entry of that
-column are always retained.  The kept entries are then re-projected onto the
-divergence constraint by the same minimal-correction problem posed on the kept
-support, so that \(AW_c=D\) holds to roundoff for every column after
-truncation.  A column whose truncated support violates the compatibility
-condition beyond a relative tolerance is rejected, while a roundoff-level
+Schur solve couples all of its cells, although its entries decay away from the
+source edge.  Let \(w=W_c\mathbf{e}_j\) and let \(\tau\in[0,1)\) be a relative
+truncation tolerance.  The kept support \(\mathcal{S}_j\) contains every edge
+with \(|w_g|\ge\tau\max_k|w_k|\), together with every edge of every target cell
+in \(\mathcal{T}_j\), the set of cells with a nonzero entry in
+\(D\mathbf{e}_j\).  Let \(\mathcal{P}_j\) be the set of target cells that have
+at least one edge in \(\mathcal{S}_j\), and let \(\widetilde w\) be the
+restriction of \(w\) to \(\mathcal{S}_j\).  The truncated column \(w'\) is the
+solution of the minimal-correction problem
+\begin{equation}
+  \min_{v}\ \frac12\|v-\widetilde w\|_2^2
+  \qquad\text{subject to}\qquad
+  A_{\mathcal{P}_j\mathcal{S}_j}v=(D\mathbf{e}_j)_{\mathcal{P}_j} ,
+  \label{eq:truncation}
+\end{equation}
+where \(v\) is supported on \(\mathcal{S}_j\) and \(A_{\mathcal{P}_j\mathcal{S}_j}\)
+is the submatrix of \(A\) with the rows of \(\mathcal{P}_j\) and the columns of
+\(\mathcal{S}_j\).  Problem \eqref{eq:truncation} has the structure of
+Definition~\ref{def:projection} on a subgraph, and it is solved with the same
+component-aware factorization.  Note that an edge outside \(\mathcal{S}_j\)
+is simply absent from Eq.~\eqref{eq:truncation}, so that a cell of
+\(\mathcal{P}_j\) with a dropped edge behaves like a cell with a boundary
+edge in Lemma~\ref{lem:incidence}.
+
+\begin{proposition}[Feasibility and exactness of the truncated column]
+\label{prop:truncation}
+Let source edge \(j\) be shared by the source cells \(K_a\) and \(K_b\), let
+the overlaps of the target cells tile \(K_a\) and \(K_b\) exactly, and let
+every target cell that overlaps \(K_a\cup K_b\) with positive area be
+constrained.  Then, for every \(\tau\in[0,1)\), problem \eqref{eq:truncation}
+is feasible, and its solution \(w'\), extended by zero, satisfies
+\(Aw'=D\mathbf{e}_j\).
+\end{proposition}
+
+\begin{proof}
+By Eq.~\eqref{eq:target-rhs} and Eq.~\eqref{eq:local-map}, the entry of
+\(D\mathbf{e}_j\) on a target cell \(K_t\) is
+\(\sigma_{a}|K_t\cap K_a|/|K_a|+\sigma_{b}|K_t\cap K_b|/|K_b|\), where
+\(\sigma_a=-\sigma_b\) are the orientations of edge \(j\) in the two source
+cells.  Since the overlaps tile both cells, the entries sum to
+\(\sigma_a+\sigma_b=0\) over \(\mathcal{T}_j\).  As in
+Lemma~\ref{lem:incidence}(i), the kernel of
+\(A_{\mathcal{P}_j\mathcal{S}_j}^T\) is spanned by the indicators of the
+components of \(\mathcal{P}_j\) that are connected through edges in
+\(\mathcal{S}_j\) and contain no boundary edge, so feasibility requires the
+right-hand side to sum to zero on each such component.  The interior of
+\(K_a\cup K_b\) with the finitely many target vertices removed is open and
+connected, and a path inside it between two cells of \(\mathcal{T}_j\) crosses
+target edges only at interior points, each shared by two cells of
+\(\mathcal{T}_j\).  All edges of cells in \(\mathcal{T}_j\) belong to
+\(\mathcal{S}_j\), and hence \(\mathcal{T}_j\) lies in a single component,
+on which the right-hand side sums to zero.  The right-hand side vanishes on
+every other cell.  Finally, the cells outside \(\mathcal{P}_j\) have no edge
+in \(\mathcal{S}_j\) and a zero entry in \(D\mathbf{e}_j\), so that
+\(Aw'=D\mathbf{e}_j\) holds on them as well.
+\end{proof}
+
+By Proposition~\ref{prop:columnwise}, the truncated map closes every
+constrained target cell exactly for arbitrary source data, at every
+tolerance.  The truncation changes only the accuracy of the map, which is
+monitored through the relative norms \(\|w-\widetilde w\|_2/\|w\|_2\) of the
+dropped entries and \(\|w'-\widetilde w\|_2/\|w\|_2\) of the re-projection,
+both reported per map.  In floating-point arithmetic the column sum over a
+closed component is zero only to roundoff, and a column whose sum exceeds
+\(10^{-10}\) times \(\|D\mathbf{e}_j\|_1\) on a closed component of
+Eq.~\eqref{eq:truncation} is rejected rather than repaired, while a smaller
 remainder is removed by mean centering and reported.  The default tolerance is
-\(\tau=10^{-5}\).
-% [AUTHOR: state the published justification for tau = 1e-5. The
-% repositories show a truncation sweep but no stated selection rule.]
+\(\tau=10^{-5}\), the largest of the tested values
+\(\tau\in\{10^{-7},10^{-6},10^{-5}\}\) for which the edge error of the
+truncated map stays within \(1\%\) of that of the lossless map at every tested
+resolution (Sect.~\ref{sec:results-offline}).
+% [AUTHOR: the selection rule above is the one stated in the MOAB source
+% (MIMETIC_DEFAULT_TRUNCATION_TOLERANCE). Confirm it is the rule to publish.]
 
-\paragraph{Partial coverage and coastlines.}
-When the source covers only part of the target, every target edge records its
-covered length fraction, and only the completely covered target cells carry a
-divergence constraint, while the remaining edges receive the raw transfer.
-When the source boundary is a physical no-flux boundary, such as a coastline
-in an ocean model, the source rim fluxes vanish by assumption, and every target
-cell with at least one covered edge is constrained to the source divergence
-integrated over its covered part.  On such a constrained region every column
-of \(D\) sums to zero, since the interior source edges cancel and the rim
-columns are absent, and hence no compatibility repair is required.
+\subsection{Partial coverage and coastlines}
+\label{sec:coverage}
 
-\paragraph{Map file and verification.}
+Ocean meshes cover only the ocean part of the sphere, and their coastlines are
+approximated by the cell edges of each mesh.  Two ocean meshes with different
+resolutions hence have different polygonal coastlines, so that some target
+edges are only partly covered by the source, and some target cells straddle
+the source coastline.  Two constraint sets are supported.
+
+\paragraph{Complete-coverage constraints.}
+In the default mode, only the target cells that the source covers completely
+carry a divergence constraint.  The edges of the remaining cells keep their
+raw transfer, and an edge shared by a constrained and an unconstrained cell
+acts as a boundary edge in Lemma~\ref{lem:incidence}.  Every constrained
+component that touches an unconstrained cell is hence open, its Schur block is
+nonsingular, and no compatibility condition or mean centering is required.
+Theorem~\ref{thm:projection}(i) holds on the constrained cells, and no
+conservation statement is made for the partly covered cells.
+
+\paragraph{Coastline constraints.}
+When the source coastline is a physical no-flux boundary, the fluxes on the
+source rim edges vanish by assumption, and the corresponding columns are
+removed from \(R\) and \(D\).  For a target cell \(K_t\) that straddles the
+source coastline \(\partial\Omega_s\), the divergence theorem on the covered
+part \(K_t\cap\Omega_s\) gives
+\begin{equation}
+  \int_{\partial K_t\cap\Omega_s}\mathbf{u}\cdot\n\,ds
+  +\int_{K_t\cap\partial\Omega_s}\mathbf{u}\cdot\n\,ds
+  =\int_{K_t\cap\Omega_s}\nabla\cdot\mathbf{u}\,dA ,
+  \label{eq:coastline-balance}
+\end{equation}
+where the second term vanishes for a no-flux field.  The covered parts of the
+target edges must hence carry the source divergence integrated over the
+covered part of the cell.  Every target cell with at least one edge of
+positive covered fraction is hence constrained to
+\((Ax)_t=b_t\) with \(b_t\) from Eq.~\eqref{eq:target-rhs}, which already
+integrates over the covered part only, and the edges with \(\phi_g=0\) are
+removed from \(A\) and keep an empty row.  A target cell that contains a
+whole source island without any covered edge is left unconstrained and is
+reported.
+
+\begin{proposition}[Coastline-constrained closure]
+\label{prop:coastline}
+Let the source rim fluxes vanish, let the overlaps tile every source cell, and
+let every source cell overlap either only constrained target cells or only
+unconstrained ones.  Then, in the coastline mode, every column of \(D\) sums to
+zero over every component of the constrained target cells, the projection of
+Theorem~\ref{thm:projection} is feasible without compatibility repair, every
+constrained target cell satisfies \((Ax^\star)_t=b_t\), and
+\(\sum_t(Ax^\star)_t=0\) over the constrained cells.
+\end{proposition}
+
+\begin{proof}
+After the rim columns are removed, every remaining column belongs to an
+interior source edge \(j\) shared by \(K_a\) and \(K_b\).  Its entries are the
+ones in the proof of Proposition~\ref{prop:truncation}, and they sum to zero
+over the cells that overlap \(K_a\cup K_b\).  By hypothesis these cells are
+either all constrained, or all unconstrained, in which case the column
+vanishes on the constrained cells.  The connectivity argument of that proof places these cells in a
+single constrained component, so that the column sums to zero on every
+component.  Every right-hand side \(DU_s\) hence satisfies the compatibility
+condition, and Theorem~\ref{thm:projection} applies.  Summing the constraints
+gives \(\sum_t b_t=\sum_{K_s}d_s|K_s|\), which equals the sum of the source
+fluxes over the rim edges by Eq.~\eqref{eq:divergence}, and this sum vanishes
+by assumption.
+\end{proof}
+
+Note that the coastline mode makes the target edges with \(\phi_g=0\) carry
+zero flux, independently of whether the target mesh itself treats them as
+ocean or land edges.  The consistency of the two land masks is a property of
+the mesh pair and is not enforced by the map.
+% [AUTHOR: state how the target land mask is reconciled with the map in the
+% MPAS application (for example by culling target cells outside the source).]
+
+\subsection{Map file, verification, and cost}
+
 The materialized operator is written in the SCRIP sparse-matrix format
 \cite{Jones1999} with edges in place of cells.  Each edge record carries its
 midpoint, its endpoints, its arc length, and its covered fraction, and global
@@ -774,7 +1063,6 @@ without reusing the gnomonic-chart machinery under test.  It is important to
 note that the current realization generates the map on a single process, and
 the distributed assembly of the correction is future work.
 
-\paragraph{Computational cost.}
 For a cell with \(N\) edges, the local KKT system of Eq.~\eqref{eq:local-kkt}
 has dimension \(2\lfloor N/2\rfloor+N-1\) and is solved once per source cell
 for all \(N\) flux right-hand sides, which is a bounded cost per cell on meshes
@@ -1146,17 +1434,24 @@ of both.
 % the conforming unique-edge map.]
 
 The truncation sweep at \(n=8,12,16\) with \(\tau\in\{10^{-7},10^{-6},10^{-5}\}\)
-keeps the conservation residual below \(10^{-12}\) at every tolerance, as the
-re-projection guarantees [RESULT: entries per column and edge error at each
-\(\tau\)].  Under partial coverage, a spherical-cap source over the full
+keeps the conservation residual below \(10^{-12}\) at every tolerance, as
+Propositions~\ref{prop:columnwise} and~\ref{prop:truncation} guarantee, and
+the edge error of the \(\tau=10^{-5}\) map stays within \(1\%\) of that of the
+lossless map at every resolution [VERIFY] [RESULT: entries per column, dropped
+and re-projected fractions, and edge error at each \(\tau\)].  Under partial coverage, a spherical-cap source over the full
 \(n=18\) target yields an exactly conservative map on the completely covered
 target cells, with relative edge errors of \(4.59\times10^{-3}\) and
 \(4.65\times10^{-3}\) on the covered edges for a regional source and a regional
 target [VERIFY], close to the full-sphere value.  In the coastline mode, a
 smooth bump field supported inside the cap maps its divergence-free part to
 zero divergence on every target cell to roundoff, while the relative flux and
-divergence errors of its divergent part agree to four digits with those
-obtained between the full meshes [VERIFY].
+divergence errors of its divergent part, \(0.1116\) and \(0.3268\), agree to
+four digits with those obtained between the full meshes [VERIFY].  Without the
+coastline constraints, the partly covered target cells are unconstrained, and
+the divergence-free part acquires a divergence of about \(3.8\times10^{-4}\) on
+those cells through the corrections of their constrained neighbors [VERIFY].
+Hence, the coastline mode of Sect.~\ref{sec:coverage} is required for a
+divergence-free field to remain divergence free up to the coastline.
 % [AUTHOR: every [VERIFY] value above is quoted from comments in
 % test/mimetic_edge_map_convergence_test.cpp on the MOAB branch. I could not
 % rerun that test here, since it needs TempestRemap and NetCDF.]
@@ -1233,7 +1528,7 @@ Legendre moments of the normal trace on every edge.  The reconstruction of
 Sect.~\ref{sec:reconstruction} generalizes to a split basis of
 polynomial-divergence, harmonic-gradient, and divergence-free completion
 modes, in the spirit of mixed virtual elements
-\cite{veigaHdivVEM2016,BeiraoDaVeigaMixed2016}, and the overlap conservation of
+\cite{BeiraoDaVeiga2016,BeiraoDaVeigaMixed2016}, and the overlap conservation of
 Proposition~\ref{prop:overlap} carries over when the zeroth moment is imposed
 exactly.  In preliminary planar studies with moments up to degree \(p=1,2,3\) over
 three refinement levels, the mean consecutive-level rates of the zeroth edge moment are \(2.26\),
