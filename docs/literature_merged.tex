@@ -1,6 +1,7 @@
-%% Literature Survey — all references preserved.
+%% Related work section, included by mimetic_voronoi_report.tex.
 
-\section{Literature Survey}
+\section{Related Work}
+\label{sec:literature}
 
 \subsection{Classical H(div) Spaces and Mimetic Methods}
 
@@ -26,22 +27,22 @@ The foundational work of Brezzi, Lipnikov, Shashkov, and Simoncini
 polygonal meshes, decomposing the local stiffness matrix into a consistency
 part (exact for linear polynomials) and a positive semidefinite stability
 correction.  The comprehensive survey \cite{lipnikov2014mimetic} showed how
-this philosophy -- encoding both primal and dual DOFs -- produces discrete
+this philosophy, which encodes both primal and dual DOFs, produces discrete
 operators satisfying exact sequences analogous to the de Rham complex,
 with the discrete divergence theorem holding to machine precision.
 Higher-order MFD on polygons was pursued in \cite{beiraoMFDhigh2014},
 achieving $O(h^{k+1})$ convergence in $L^2$ using projector-based
 constructions.  For curvilinear grids, \cite{lipnikov2014curvilinear} showed
 that the method remains optimally convergent when the geometry is
-approximated to a sufficiently high order -- a theme central to spherical
-manifold extensions.
+approximated to a sufficiently high order, which is a central concern for
+spherical manifold extensions.
 
 \subsection{Virtual Element Methods and H(div) VEM}
 
 The \emph{Virtual Element Method} (VEM) of Beir\~{a}o da Veiga et al.\
 \cite{veiga2013basic,BeiraoDaVeiga2013} extends MFD within a Galerkin
-framework by using \emph{virtual} basis functions -- implicitly defined as
-local PDE solutions -- that are never explicitly computed.  The
+framework by using \emph{virtual} basis functions, implicitly defined as
+local PDE solutions, that are never explicitly computed.  The
 $H(\mathrm{div})$-conforming VEM \cite{veigaHdivVEM2016,BeiraoDaVeiga2016,%
 BeiraoDaVeigaMixed2016} constructs spaces $\mathbf{V}_h \subset
 H(\mathrm{div};\Omega)$ on polygonal meshes with DOFs consisting of
@@ -66,8 +67,8 @@ closely related to HDG \cite{cockburnHDG2009} and the weak Galerkin method
 \cite{dipietroBridge2016}.
 
 The \emph{Discrete de Rham} (DDR) complex of Di Pietro, Droniou, and
-Rapetti \cite{dipietroDDR2021} represents the current state of the art.
-For arbitrary order $k\ge0$ on polyhedral meshes, the DDR complex constructs
+Rapetti \cite{dipietroDDR2021} provides a fully discrete counterpart of the
+polytopal de Rham complex.  For arbitrary order $k\ge0$ on polyhedral meshes, the DDR complex constructs
 a commuting diagram:
 \[
 \begin{tikzcd}
@@ -111,8 +112,8 @@ manifold Hodge--Laplacian as the local operator.
 
 \subsection{Harmonic Bases and Vector Spherical Harmonics}
 
-\emph{Harmonic polynomials} -- solutions of the Laplace equation -- offer a
-natural basis for $H(\mathrm{div})$ reconstruction.  Since
+\emph{Harmonic polynomials}, that is, polynomial solutions of the Laplace
+equation, offer a natural basis for $H(\mathrm{div})$ reconstruction.  Since
 $\nabla\cdot(\nabla p) = \Delta p = 0$ for harmonic $p$, any gradient of a
 harmonic polynomial is automatically divergence-free, and the
 Helmholtz--Hodge decomposition $\mathbf{u} = \nabla\phi +
@@ -163,16 +164,19 @@ Ullrich and Taylor \cite{UllrichTaylor2015} and Ullrich, Devendran, and
 Johansen \cite{UllrichDevendranJohansen2016} developed arbitrary-order
 conservative and consistent linear maps, implemented in TempestRemap.  Those
 methods transfer scalar cell averages; the present method transfers directed
-edge fluxes, which is an $H(\mathrm{div})$-type transfer problem.
+edge fluxes, which is an $H(\mathrm{div})$-type transfer problem.  Note that
+the overlap geometry and the sparse-operator infrastructure of these tools are
+directly reusable for edge-flux transfer, which is the basis of the integration
+described in Sect.~\ref{sec:materialization}.
 
 \subsection{Connection to the Present Work}
 
 The Perot--Chartrand construction used here \cite{PerotChartrand2021}
 belongs to the compatible polygonal family: it reconstructs a local vector
 field from edge fluxes using a constant-divergence term and harmonic
-gradients.  Our higher-order extension (Section~3) enriches this with a
+gradients.  The higher-order extension in the current work enriches this with a
 split-moment basis decomposition into polynomial-divergence, harmonic-gradient,
-and divergence-free completion modes, using the DOF structure
+and divergence-free completion modes (Sect.~\ref{sec:split-moment}), using the DOF structure
 of $H(\mathrm{div})$ VEM \cite{veigaHdivVEM2016} (edge normal-trace moments
 plus optional cell vector moments) with the harmonic basis stability of
 \cite{cockburnHarmonic2010}.  The spherical extension uses gnomonic charts with
